@@ -274,13 +274,33 @@ function matchDomainAgainstPrograms(host, programs) {
   return null;
 }
 
+// Canonical Policy Overrides mapping defunct or relocated policy URLs to active working destinations
+const CANONICAL_POLICY_OVERRIDES = new Map([
+  ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy", "https://internetnz.nz/report-a-vulnerability/"],
+  ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy/", "https://internetnz.nz/report-a-vulnerability/"],
+  ["registry.internetnz.nz", "https://internetnz.nz/report-a-vulnerability/"]
+]);
+
+function getEffectiveUrl(progOrUrl) {
+  if (!progOrUrl) return "#";
+  const rawUrl = typeof progOrUrl === "string" ? progOrUrl : (progOrUrl.effectivePolicyUrl || progOrUrl.url || "");
+  const trimmed = String(rawUrl).trim().replace(/\/$/, "");
+  if (CANONICAL_POLICY_OVERRIDES.has(trimmed)) return CANONICAL_POLICY_OVERRIDES.get(trimmed);
+  if (CANONICAL_POLICY_OVERRIDES.has(rawUrl)) return CANONICAL_POLICY_OVERRIDES.get(rawUrl);
+  try {
+    const host = new URL(rawUrl).hostname;
+    if (CANONICAL_POLICY_OVERRIDES.has(host)) return CANONICAL_POLICY_OVERRIDES.get(host);
+  } catch (_) {}
+  return rawUrl || "#";
+}
+
 // Bulletproof Cross-Platform Link Opener for Chrome Extension Popups
 function openExternalUrl(url) {
   if (!url || url === "#" || url.toLowerCase() === "null") {
     showToast("No policy URL available for this target", "⚠️");
     return;
   }
-  let finalUrl = String(url).trim();
+  let finalUrl = getEffectiveUrl(String(url).trim());
   if (finalUrl.startsWith("mailto:")) {
     window.open(finalUrl, "_blank");
     return;
@@ -533,13 +553,14 @@ function renderActiveTabBanner(host, target) {
     activeTabReward.textContent = target.hasBounty ? (target.maxReward || "Bounty") : "VDP";
     activeTabReward.className = `badge ${target.hasBounty ? "badge-bounty" : "badge-vdp"}`;
 
-    activeTabPolicyLink.href = target.url || "#";
+    const effectiveUrl = getEffectiveUrl(target);
+    activeTabPolicyLink.href = effectiveUrl;
     activeTabPolicyLink.textContent = "Policy ↗";
     activeTabPolicyLink.title = `Open ${target.name} rules & policy`;
     activeTabPolicyLink.onclick = (e) => {
       e.preventDefault();
-      if (target.url) {
-        openExternalUrl(target.url);
+      if (effectiveUrl && effectiveUrl !== "#") {
+        openExternalUrl(effectiveUrl);
       } else {
         showToast("No policy URL found for active tab", "⚠️");
       }
@@ -668,9 +689,10 @@ function renderList() {
       img.src = "icons/icon16.png";
     });
 
+    const effectiveUrl = getEffectiveUrl(prog);
     const link = document.createElement("a");
     link.className = "card-name";
-    link.href = prog.url || "#";
+    link.href = effectiveUrl;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = prog.name;
@@ -678,7 +700,7 @@ function renderList() {
     link.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openExternalUrl(prog.url);
+      openExternalUrl(effectiveUrl);
     });
 
     ident.appendChild(img);
@@ -889,15 +911,15 @@ function renderList() {
 
     const urlA = document.createElement("a");
     urlA.className = "card-url-link";
-    urlA.href = prog.url || "#";
+    urlA.href = effectiveUrl;
     urlA.target = "_blank";
     urlA.rel = "noopener noreferrer";
-    urlA.textContent = (prog.url || "").replace(/^https?:\/\//, "");
-    urlA.title = prog.isTargetAsset ? `Asset Domain: ${prog.url}` : `Policy URL: ${prog.url}`;
+    urlA.textContent = (effectiveUrl || "").replace(/^https?:\/\//, "");
+    urlA.title = prog.isTargetAsset ? `Asset Domain: ${effectiveUrl}` : `Policy URL: ${effectiveUrl}`;
     urlA.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      openExternalUrl(prog.url);
+      openExternalUrl(effectiveUrl);
     });
     footer.appendChild(urlA);
 

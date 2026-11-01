@@ -18,10 +18,27 @@ function detectPlatform(url) {
   return "Self-Hosted";
 }
 
+// Known Canonical & Relocated Policy Overrides
+const CANONICAL_POLICY_OVERRIDES = new Map([
+  ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy", "https://internetnz.nz/report-a-vulnerability/"],
+  ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy/", "https://internetnz.nz/report-a-vulnerability/"],
+  ["registry.internetnz.nz", "https://internetnz.nz/report-a-vulnerability/"]
+]);
+
 function normalizeUrl(url) {
   if (!url) return "";
   let trimmed = String(url).trim();
   if (!trimmed || trimmed === "#" || trimmed.toLowerCase() === "null" || trimmed.toLowerCase() === "undefined") return "";
+
+  // Check canonical overrides for relocated or defunct policy pages
+  const cleanTrimmed = trimmed.replace(/\/$/, "");
+  if (CANONICAL_POLICY_OVERRIDES.has(cleanTrimmed)) {
+    return CANONICAL_POLICY_OVERRIDES.get(cleanTrimmed);
+  }
+  if (CANONICAL_POLICY_OVERRIDES.has(trimmed)) {
+    return CANONICAL_POLICY_OVERRIDES.get(trimmed);
+  }
+
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     trimmed = "https://bugcrowd.com" + trimmed;
   }
@@ -30,6 +47,9 @@ function normalizeUrl(url) {
   }
   try {
     const u = new URL(trimmed);
+    if (CANONICAL_POLICY_OVERRIDES.has(u.hostname)) {
+      return CANONICAL_POLICY_OVERRIDES.get(u.hostname);
+    }
     u.hash = "";
     if (u.pathname.endsWith("/") && u.pathname.length > 1) {
       u.pathname = u.pathname.slice(0, -1);
