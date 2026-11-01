@@ -22,6 +22,9 @@ function normalizeUrl(url) {
   if (!url) return "";
   let trimmed = String(url).trim();
   if (!trimmed || trimmed === "#" || trimmed.toLowerCase() === "null" || trimmed.toLowerCase() === "undefined") return "";
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    trimmed = "https://bugcrowd.com" + trimmed;
+  }
   if (!/^https?:\/\//i.test(trimmed)) {
     trimmed = "https://" + trimmed;
   }
@@ -89,9 +92,21 @@ const MULTI_PART_PREFIXES = new Set([
   "ltd", "plc", "ne", "or", "go", "asso", "nom", "web", "gen", "mil", "idv", "sch", "k12"
 ]);
 
+// Shared Cloud, CDN, and Multi-Tenant SaaS providers to prevent false-positive fake organizations
+const SHARED_INFRASTRUCTURE_ROOTS = new Set([
+  "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
+  "windows.net", "trafficmanager.net", "blob.core.windows.net",
+  "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
+  "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
+  "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
+  "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
+  "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
+  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org"
+]);
+
 function getRootDomainAndOrg(hostOrWildcard) {
   if (!hostOrWildcard) return null;
-  const clean = hostOrWildcard.replace(/^\*\.?/, "").replace(/^https?:\/\//, "").split("/")[0].toLowerCase().trim();
+  const clean = hostOrWildcard.replace(/^\*\.?/, "").replace(/^https?:\/\//, "").split("/")[0].split(":")[0].toLowerCase().trim();
   const parts = clean.split(".").filter(Boolean);
   if (parts.length < 2) return null;
 
@@ -134,8 +149,8 @@ function formatOrgName(raw) {
   if (!raw || raw.length < 2) return null;
   if (/^\d+$/.test(raw)) return null;
   const lower = raw.toLowerCase();
-  if (MULTI_PART_PREFIXES.has(lower)) return null;
-  if (["io", "ai", "app", "dev", "mil", "int", "arpa", "www", "null", "undefined", "localhost"].includes(lower)) return null;
+  if (MULTI_PART_PREFIXES.has(lower) || SHARED_INFRASTRUCTURE_ROOTS.has(lower)) return null;
+  if (["io", "ai", "app", "dev", "mil", "int", "arpa", "www", "null", "undefined", "localhost", "amazonaws", "cloudfront", "azureedge", "azurewebsites", "fastly", "akamai", "herokuapp", "github", "gitlab"].includes(lower)) return null;
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
@@ -147,12 +162,11 @@ function cleanDomain(raw) {
   s = s.replace(/^[a-z]+:\/\//i, "");
   s = s.split("/")[0].split("?")[0].split("#")[0];
   s = s.split(":")[0];
-  s = s.replace(/^\*\.?/, "");
-  s = s.replace(/\*+/g, "");
-  s = s.toLowerCase().trim();
+  const isWildcard = s.startsWith("*.") || s.startsWith("*");
+  s = s.replace(/^\*\.?/, "").replace(/\*+/g, "").toLowerCase().trim();
   if (!s.includes(".") || s.endsWith(".") || s.startsWith(".")) return null;
   if (MULTI_PART_TLDS.has(s)) return null;
-  return s;
+  return isWildcard ? `*.${s}` : s;
 }
 
 function detectCountry(url, domains = []) {
@@ -228,7 +242,13 @@ async function fetchDiscloseIO() {
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
-      const normUrl = normalizeUrl(p.policy_url);
+      // Exclude dead or defunct policy URLs to eliminate false-positive links
+      if (String(p.policy_url_status || "").toLowerCase() === "dead") {
+        return null;
+      }
+      const rawUrl = p.policy_url || p.securitytxt_url || p.contact_url || "";
+      const normUrl = normalizeUrl(rawUrl);
+      if (!normUrl) return null;
       const plat = detectPlatform(normUrl);
       const offersBounty = String(p.offers_bounty || "").toLowerCase() === "yes" || p.offers_bounty === true;
       const pd = String(p.public_disclosure || "").toLowerCase();
@@ -281,7 +301,7 @@ async function fetchDiscloseIO() {
         domains,
         favicon: getFavicon(normUrl)
       };
-    });
+    }).filter(Boolean);
   } catch (err) {
     console.warn("Failed to fetch Disclose.io feed:", err);
     return [];
@@ -337,7 +357,7 @@ async function fetchHackerOne() {
         country,
         tags,
         maxReward: null,
-        domains: domains.slice(0, 10),
+        domains: domains.slice(0, 150),
         favicon: getFavicon(normUrl)
       };
     });
@@ -630,9 +650,11 @@ async function fetchAllFeeds() {
       for (const d of p.domains) {
         const clean = cleanDomain(d);
         if (clean) {
+          const unstarred = clean.replace(/^\*\.?/, "");
           domainIndex.set(clean, p);
-          const rootObj = getRootDomainAndOrg(clean);
-          if (rootObj && rootObj.root && !domainIndex.has(rootObj.root)) {
+          domainIndex.set(unstarred, p);
+          const rootObj = getRootDomainAndOrg(unstarred);
+          if (rootObj && rootObj.root && !SHARED_INFRASTRUCTURE_ROOTS.has(rootObj.root) && !domainIndex.has(rootObj.root)) {
             domainIndex.set(rootObj.root, p);
           }
         }
@@ -642,10 +664,10 @@ async function fetchAllFeeds() {
     if (p.url && (p.isSelfHosted || p.platform === "Self-Hosted")) {
       try {
         const host = new URL(p.url).hostname.replace(/^www\./, "").toLowerCase();
-        if (host && !PLATFORM_HOSTS.has(host)) {
+        if (host && !PLATFORM_HOSTS.has(host) && !SHARED_INFRASTRUCTURE_ROOTS.has(host)) {
           domainIndex.set(host, p);
           const rootObj = getRootDomainAndOrg(host);
-          if (rootObj && rootObj.root && !domainIndex.has(rootObj.root)) {
+          if (rootObj && rootObj.root && !SHARED_INFRASTRUCTURE_ROOTS.has(rootObj.root) && !domainIndex.has(rootObj.root)) {
             domainIndex.set(rootObj.root, p);
           }
         }
@@ -660,12 +682,14 @@ async function fetchAllFeeds() {
       const parsed = getRootDomainAndOrg(w);
       if (!parsed) continue;
       const clean = cleanDomain(w) || w.replace(/^\*\.?/, "").toLowerCase();
+      const unstarred = clean.replace(/^\*\.?/, "");
 
-      const matched = domainIndex.get(clean) || domainIndex.get(parsed.root);
+      const matched = domainIndex.get(clean) || domainIndex.get(unstarred) || domainIndex.get(parsed.root);
       if (matched) {
         if (!matched.domains.includes(w)) matched.domains.push(w);
         matched.isWildcard = true;
       } else {
+        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
         const orgName = formatOrgName(parsed.rawName);
         if (!orgName) continue;
         const progKey = `https://${parsed.root}`;
@@ -677,14 +701,14 @@ async function fetchAllFeeds() {
             url: progKey,
             platform: "Target Asset",
             isSelfHosted: false,
-            hasBounty: true,
+            hasBounty: false,
             hasSwag: false,
             isPrivate: false,
             isWildcard: true,
             isTargetAsset: true,
             country,
-            tags: [country.code.toLowerCase(), country.name.toLowerCase(), "bounty", "wildcard", parsed.rawName],
-            maxReward: null,
+            tags: [country.code.toLowerCase(), country.name.toLowerCase(), "vdp", "wildcard", parsed.rawName],
+            maxReward: "Asset Scope",
             domains: [w],
             favicon: getFavicon(progKey)
           };
@@ -706,13 +730,15 @@ async function fetchAllFeeds() {
       const parsed = getRootDomainAndOrg(d);
       if (!parsed) continue;
       const clean = cleanDomain(d) || d.toLowerCase();
+      const unstarred = clean.replace(/^\*\.?/, "");
 
-      const matched = domainIndex.get(clean) || domainIndex.get(parsed.root);
+      const matched = domainIndex.get(clean) || domainIndex.get(unstarred) || domainIndex.get(parsed.root);
       if (matched) {
-        if (matched.domains.length < 20 && !matched.domains.includes(clean)) {
+        if (matched.domains.length < 50 && !matched.domains.includes(clean)) {
           matched.domains.push(clean);
         }
       } else {
+        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
         const orgName = formatOrgName(parsed.rawName);
         if (!orgName) continue;
         const progKey = `https://${parsed.root}`;
@@ -724,14 +750,14 @@ async function fetchAllFeeds() {
             url: progKey,
             platform: "Target Asset",
             isSelfHosted: false,
-            hasBounty: true,
+            hasBounty: false,
             hasSwag: false,
             isPrivate: false,
             isWildcard: false,
             isTargetAsset: true,
             country,
-            tags: [country.code.toLowerCase(), country.name.toLowerCase(), "bounty", parsed.rawName],
-            maxReward: null,
+            tags: [country.code.toLowerCase(), country.name.toLowerCase(), "vdp", parsed.rawName],
+            maxReward: "Asset Scope",
             domains: [clean],
             favicon: getFavicon(progKey)
           };
@@ -739,7 +765,7 @@ async function fetchAllFeeds() {
           domainIndex.set(parsed.root, newProg);
         } else {
           const ep = map.get(progKey);
-          if (ep.domains.length < 20 && !ep.domains.includes(clean)) ep.domains.push(clean);
+          if (ep.domains.length < 50 && !ep.domains.includes(clean)) ep.domains.push(clean);
         }
       }
     }
@@ -764,7 +790,10 @@ async function fetchAllFeeds() {
       const hParts = parsedUrl.hostname.split(".").filter(Boolean);
       if (hParts.length <= 1) continue;
       if (hParts.length === 2 && (invalidNames.has(hParts[0]) || MULTI_PART_PREFIXES.has(hParts[0]))) continue;
-    } catch (_) {}
+      if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname)) continue;
+    } catch (_) {
+      continue;
+    }
 
     if (prog.domains && prog.domains.some(d => d.startsWith("*"))) {
       prog.isWildcard = true;

@@ -16,6 +16,7 @@ const STORAGE_KEYS = {
   PROGRAMS: "BOUNTYRADAR_PROGRAMS",
   CUSTOM_TARGETS: "BOUNTYRADAR_CUSTOM_TARGETS",
   KNOWN_IDS: "BOUNTYRADAR_KNOWN_IDS",
+  NOTIFIED_IDS: "BOUNTYRADAR_NOTIFIED_IDS",
   LAST_SYNC: "BOUNTYRADAR_LAST_SYNC",
   NEW_COUNT: "BOUNTYRADAR_NEW_COUNT",
   SETTINGS: "BOUNTYRADAR_SETTINGS",
@@ -36,6 +37,7 @@ async function getStorageData() {
     STORAGE_KEYS.PROGRAMS,
     STORAGE_KEYS.CUSTOM_TARGETS,
     STORAGE_KEYS.KNOWN_IDS,
+    STORAGE_KEYS.NOTIFIED_IDS,
     STORAGE_KEYS.LAST_SYNC,
     STORAGE_KEYS.NEW_COUNT,
     STORAGE_KEYS.SETTINGS,
@@ -47,8 +49,9 @@ async function getStorageData() {
   const defaultSettings = {
     syncIntervalMinutes: 360,
     notifications: true,
+    securityTxtSniffer: true,
     telegram: { enabled: false, botToken: "", chatId: "" },
-    email: { enabled: false, apiKey: "", toEmail: "" }
+    email: { enabled: false, apiKey: "", toEmail: "", fromEmail: "" }
   };
   const storedSettings = data[STORAGE_KEYS.SETTINGS] || {};
   const settings = {
@@ -66,6 +69,7 @@ async function getStorageData() {
     programs,
     customTargets,
     knownIds: Array.isArray(data[STORAGE_KEYS.KNOWN_IDS]) ? new Set(data[STORAGE_KEYS.KNOWN_IDS]) : new Set(),
+    notifiedIds: Array.isArray(data[STORAGE_KEYS.NOTIFIED_IDS]) ? new Set(data[STORAGE_KEYS.NOTIFIED_IDS]) : new Set(),
     lastSync: data[STORAGE_KEYS.LAST_SYNC] || 0,
     newCount: data[STORAGE_KEYS.NEW_COUNT] || 0,
     settings,
@@ -93,10 +97,11 @@ async function updateBadge(count) {
   }
 }
 
-// Version comparison utility
+// Version comparison utility supporting "v" prefixes and semantic suffixes
 function compareVersions(v1, v2) {
-  const p1 = (v1 || "0").split(".").map(Number);
-  const p2 = (v2 || "0").split(".").map(Number);
+  const sanitize = (v) => String(v || "0").replace(/^[^\d]+/, "").split("-")[0].split(".").map((n) => parseInt(n, 10) || 0);
+  const p1 = sanitize(v1);
+  const p2 = sanitize(v2);
   for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
     const num1 = p1[i] || 0;
     const num2 = p2[i] || 0;
@@ -170,7 +175,7 @@ function matchDomainAgainstPrograms(host, programs) {
       } catch (_) {}
     }
 
-    // Check domains list (exact + wildcard + subdomains)
+    // Check domains list (exact + explicit wildcard)
     if (Array.isArray(prog.domains)) {
       for (const d of prog.domains) {
         const cleanD = d.toLowerCase().trim();
@@ -181,8 +186,6 @@ function matchDomainAgainstPrograms(host, programs) {
           if (cleanHost === root || cleanHost.endsWith("." + root)) {
             return prog;
           }
-        } else if (cleanD.includes(".") && !cleanD.startsWith(".") && cleanHost.endsWith("." + cleanD)) {
-          return prog;
         }
       }
     }
@@ -200,9 +203,10 @@ function parseSecurityTxt(rawText, sourceUrl, host) {
   if (!rawText || typeof rawText !== "string") return null;
 
   const trimmed = rawText.trim();
-  // Reject HTML / XML false positives commonly returned by SPA 404 fallbacks
+  // Reject HTML / XML false positives and Cloudflare / VHost "Invalid Host" errors
   if (
     trimmed.startsWith("<") ||
+    trimmed.toLowerCase() === "invalid host" ||
     /<html[\s>]/i.test(trimmed) ||
     /<body[\s>]/i.test(trimmed) ||
     /<head[\s>]/i.test(trimmed) ||
@@ -337,41 +341,70 @@ async function fetchSecurityTxt(host) {
     return cached.data;
   }
 
-  // Probe RFC 9116 primary and legacy paths
-  const urls = [
-    `https://${cleanHost}/.well-known/security.txt`,
-    `https://${cleanHost}/security.txt`
-  ];
+  function getRootDomain(h) {
+    if (!h) return null;
+    const parts = h.split(".").filter(Boolean);
+    if (parts.length <= 2) return h;
+    const secondTld = parts[parts.length - 2];
+    const topTld = parts[parts.length - 1];
+    const multiPartTlds = new Set(["co", "com", "net", "org", "gov", "ac", "edu", "mil", "asso", "nom"]);
+    if (multiPartTlds.has(secondTld) && topTld.length === 2) {
+      return parts.slice(-3).join(".");
+    }
+    return parts.slice(-2).join(".");
+  }
 
-  for (const url of urls) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+  const rootHost = getRootDomain(cleanHost);
+  const testHosts = [cleanHost];
+  if (rootHost && rootHost !== cleanHost && !testHosts.includes(rootHost)) {
+    testHosts.push(rootHost);
+  }
 
-      const res = await fetch(url, {
-        method: "GET",
-        signal: controller.signal,
-        headers: { "Accept": "text/plain, text/*, */*" },
-        cache: "no-store",
-        redirect: "follow"
-      });
-      clearTimeout(timeoutId);
+  for (const h of testHosts) {
+    const urls = [
+      `https://${h}/.well-known/security.txt`,
+      `https://${h}/security.txt`
+    ];
 
-      if (res.ok) {
-        const contentType = (res.headers.get("content-type") || "").toLowerCase();
-        if (contentType.includes("text/html")) {
-          continue;
+    for (const url of urls) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+        const res = await fetch(url, {
+          method: "GET",
+          signal: controller.signal,
+          headers: { "Accept": "text/plain, text/*, */*" },
+          cache: "no-store",
+          redirect: "follow"
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const contentType = (res.headers.get("content-type") || "").toLowerCase();
+          if (contentType.includes("text/html") || contentType.includes("application/json") || contentType.includes("image/")) {
+            continue;
+          }
+
+          const contentLength = parseInt(res.headers.get("content-length") || "0", 10);
+          if (contentLength > 131072) {
+            continue;
+          }
+
+          const rawText = await res.text();
+          if (rawText.toLowerCase().includes("invalid host")) {
+            continue;
+          }
+          const text = rawText.slice(0, 131072);
+          const parsed = parseSecurityTxt(text, url, cleanHost);
+          if (parsed) {
+            securityTxtCache.set(cleanHost, { data: parsed, timestamp: Date.now() });
+            return parsed;
+          }
         }
-
-        const text = await res.text();
-        const parsed = parseSecurityTxt(text, url, cleanHost);
-        if (parsed) {
-          securityTxtCache.set(cleanHost, { data: parsed, timestamp: Date.now() });
-          return parsed;
-        }
+      } catch (_) {
+        // Network timeout / connection reset / CORS error -> proceed
       }
-    } catch (_) {
-      // Network timeout / connection reset / CORS error -> proceed
     }
   }
 
@@ -479,6 +512,14 @@ function escapeHtml(str) {
     .replace(/'/g, "&#039;");
 }
 
+function escapeTelegramHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 async function sendTelegramAlert(botToken, chatId, programs, isTest = false) {
   if (!botToken || !chatId) {
     return { ok: false, error: "Bot token or Chat ID is missing." };
@@ -495,23 +536,25 @@ async function sendTelegramAlert(botToken, chatId, programs, isTest = false) {
     text = `🚨 <b>BountyRadar Discovery Alert</b>\n` +
       `Found <b>${count}</b> newly discovered bug bounty program${count > 1 ? "s" : ""}!\n\n`;
 
-    const sample = programs.slice(0, 5);
+    // Sort newest discovery first
+    const sorted = programs.slice().sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0));
+    const sample = sorted.slice(0, 6);
     sample.forEach((p, idx) => {
       const type = p.hasBounty ? "💰 Bounty" : "🎯 VDP";
-      const host = p.isSelfHosted ? "🌐 Self-Hosted" : `🏢 ${escapeHtml(p.platform)}`;
-      const name = escapeHtml(p.name || "Unknown");
-      const url = escapeHtml(p.url || "#");
+      const host = p.isSelfHosted ? "🌐 Self-Hosted" : `🏢 ${escapeTelegramHtml(p.platform)}`;
+      const name = escapeTelegramHtml(p.name || "Unknown");
+      const url = escapeTelegramHtml(p.url || "#");
       text += `${idx + 1}. <b><a href="${url}">${name}</a></b>\n`;
       text += `• Type: ${type} | ${host}\n`;
       if (p.domains && p.domains.length > 0) {
-        const topDomains = escapeHtml(p.domains.slice(0, 3).join(", "));
+        const topDomains = escapeTelegramHtml(p.domains.slice(0, 3).join(", "));
         text += `• In-Scope: <code>${topDomains}</code>\n`;
       }
       text += `\n`;
     });
 
-    if (count > 5) {
-      text += `<i>...and ${count - 5} more programs available in BountyRadar.</i>`;
+    if (count > sample.length) {
+      text += `<i>...and ${count - sample.length} more new programs available in BountyRadar.</i>`;
     }
   }
 
@@ -544,13 +587,14 @@ async function sendTelegramAlert(botToken, chatId, programs, isTest = false) {
   }
 }
 
-async function sendEmailAlert(apiKey, toEmail, programs, isTest = false) {
+async function sendEmailAlert(apiKey, toEmail, programs, isTest = false, customFrom = "") {
   if (!apiKey || !toEmail) {
     return { ok: false, error: "Resend API key or recipient email is missing." };
   }
 
   let subject = "";
   let html = "";
+  const fromAddress = (customFrom && customFrom.includes("@")) ? customFrom : "BountyRadar Alerts <onboarding@resend.dev>";
 
   if (isTest) {
     subject = "[BountyRadar] 📡 Alert Notification Test";
@@ -568,7 +612,8 @@ async function sendEmailAlert(apiKey, toEmail, programs, isTest = false) {
     const count = programs.length;
     subject = `[BountyRadar] 🔥 ${count} New Bug Bounty Programs Discovered`;
     let itemsHtml = "";
-    programs.slice(0, 8).forEach((p) => {
+    const sorted = programs.slice().sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0));
+    sorted.slice(0, 8).forEach((p) => {
       const type = p.hasBounty ? "💰 Bounty" : "🎯 VDP";
       const host = p.isSelfHosted ? "🌐 Self-Hosted" : escapeHtml(p.platform);
       const name = escapeHtml(p.name || "Unknown");
@@ -606,7 +651,7 @@ async function sendEmailAlert(apiKey, toEmail, programs, isTest = false) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        from: "BountyRadar Alerts <onboarding@resend.dev>",
+        from: fromAddress,
         to: [toEmail],
         subject: subject,
         html: html
@@ -630,7 +675,7 @@ async function syncFeeds(isPeriodic = false) {
   isSyncing = true;
 
   try {
-    const { programs: currentPrograms, knownIds, settings } = await getStorageData();
+    const { programs: currentPrograms, knownIds, notifiedIds, settings } = await getStorageData();
     const fetched = await fetchAllFeeds();
     if (!fetched || fetched.length === 0) {
       isSyncing = false;
@@ -641,6 +686,8 @@ async function syncFeeds(isPeriodic = false) {
     const isFirstRun = knownIds.size === 0;
     const updatedPrograms = [];
     const updatedKnownIds = new Set(knownIds);
+    const updatedNotifiedIds = new Set(notifiedIds);
+    const justDiscovered = [];
     let newlyFoundCount = 0;
     let newSelfHostedCount = 0;
 
@@ -657,14 +704,20 @@ async function syncFeeds(isPeriodic = false) {
         newlyFoundCount++;
         if (item.isSelfHosted) newSelfHostedCount++;
         updatedKnownIds.add(key);
-        updatedPrograms.push({
+        const newProg = {
           ...item,
           firstSeen: now,
           isNew: true
-        });
+        };
+        updatedPrograms.push(newProg);
+        justDiscovered.push(newProg);
       } else if (existing) {
-        // Check if bounty escalated
+        // Check if bounty escalated from VDP
         const wasVdpOnly = !existing.hasBounty && item.hasBounty;
+        if (wasVdpOnly && !isFirstRun) {
+          newlyFoundCount++;
+          justDiscovered.push({ ...item, firstSeen: now, isNew: true, isEscalated: true });
+        }
         updatedPrograms.push({
           ...item,
           firstSeen: existing.firstSeen || now,
@@ -672,16 +725,13 @@ async function syncFeeds(isPeriodic = false) {
           isEscalated: wasVdpOnly
         });
       } else {
-        const isFreshSeed = updatedPrograms.filter((p) => p.isNew).length < 15;
-        if (isFreshSeed) {
-          newlyFoundCount++;
-          if (item.isSelfHosted) newSelfHostedCount++;
-        }
+        // First run baseline: mark existing feeds as already known and notified to avoid spamming old sites
         updatedKnownIds.add(key);
+        updatedNotifiedIds.add(key);
         updatedPrograms.push({
           ...item,
-          firstSeen: now - Math.floor(Math.random() * 86400000 * 3),
-          isNew: isFreshSeed
+          firstSeen: now,
+          isNew: false
         });
       }
     }
@@ -697,6 +747,7 @@ async function syncFeeds(isPeriodic = false) {
     await chrome.storage.local.set({
       [STORAGE_KEYS.PROGRAMS]: updatedPrograms,
       [STORAGE_KEYS.KNOWN_IDS]: Array.from(updatedKnownIds),
+      [STORAGE_KEYS.NOTIFIED_IDS]: Array.from(updatedNotifiedIds),
       [STORAGE_KEYS.LAST_SYNC]: now,
       [STORAGE_KEYS.NEW_COUNT]: totalNewCount
     });
@@ -717,17 +768,28 @@ async function syncFeeds(isPeriodic = false) {
         });
       }
 
-      // External Push Alerts (Telegram & Email)
-      if (!isFirstRun) {
-        const freshList = updatedPrograms.filter((p) => p.isNew);
-        if (settings.telegram?.enabled && settings.telegram?.botToken && settings.telegram?.chatId) {
-          sendTelegramAlert(settings.telegram.botToken, settings.telegram.chatId, freshList).catch((err) => {
-            console.debug("Background Telegram alert failed:", err);
-          });
-        }
-        if (settings.email?.enabled && settings.email?.apiKey && settings.email?.toEmail) {
-          sendEmailAlert(settings.email.apiKey, settings.email.toEmail, freshList).catch((err) => {
-            console.debug("Background Email alert failed:", err);
+      // External Push Alerts (Telegram & Email) strictly on BRAND NEW discoveries
+      if (!isFirstRun && justDiscovered.length > 0) {
+        const unnotified = justDiscovered.filter((p) => !notifiedIds.has(p.id.toLowerCase()));
+        if (unnotified.length > 0) {
+          unnotified.sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0));
+
+          if (settings.telegram?.enabled && settings.telegram?.botToken && settings.telegram?.chatId) {
+            sendTelegramAlert(settings.telegram.botToken, settings.telegram.chatId, unnotified).catch((err) => {
+              console.debug("Background Telegram alert failed:", err);
+            });
+          }
+          if (settings.email?.enabled && settings.email?.apiKey && settings.email?.toEmail) {
+            sendEmailAlert(settings.email.apiKey, settings.email.toEmail, unnotified, false, settings.email.fromEmail).catch((err) => {
+              console.debug("Background Email alert failed:", err);
+            });
+          }
+
+          for (const p of unnotified) {
+            updatedNotifiedIds.add(p.id.toLowerCase());
+          }
+          await chrome.storage.local.set({
+            [STORAGE_KEYS.NOTIFIED_IDS]: Array.from(updatedNotifiedIds)
           });
         }
       }
@@ -751,10 +813,16 @@ async function syncFeeds(isPeriodic = false) {
 }
 
 async function markAllAsRead() {
-  const { programs } = await getStorageData();
-  const cleaned = programs.map((p) => ({ ...p, isNew: false, isEscalated: false }));
+  const data = await chrome.storage.local.get([STORAGE_KEYS.PROGRAMS, STORAGE_KEYS.CUSTOM_TARGETS]);
+  const storedPrograms = Array.isArray(data[STORAGE_KEYS.PROGRAMS]) ? data[STORAGE_KEYS.PROGRAMS] : [];
+  const customTargets = Array.isArray(data[STORAGE_KEYS.CUSTOM_TARGETS]) ? data[STORAGE_KEYS.CUSTOM_TARGETS] : [];
+
+  const cleanedPrograms = storedPrograms.map((p) => ({ ...p, isNew: false, isEscalated: false }));
+  const cleanedCustom = customTargets.map((p) => ({ ...p, isNew: false, isEscalated: false }));
+
   await chrome.storage.local.set({
-    [STORAGE_KEYS.PROGRAMS]: cleaned,
+    [STORAGE_KEYS.PROGRAMS]: cleanedPrograms,
+    [STORAGE_KEYS.CUSTOM_TARGETS]: cleanedCustom,
     [STORAGE_KEYS.NEW_COUNT]: 0
   });
   await updateBadge(0);
@@ -879,7 +947,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "BOUNTYRADAR_TEST_EMAIL") {
-    sendEmailAlert(msg.apiKey, msg.toEmail, null, true).then((res) => {
+    sendEmailAlert(msg.apiKey, msg.toEmail, null, true, msg.fromEmail).then((res) => {
       sendResponse(res);
     });
     return true;

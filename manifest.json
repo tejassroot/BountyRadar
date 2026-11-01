@@ -12,8 +12,7 @@
     "https://api.resend.com/*"
   ],
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["feeds.js", "background.js"]
+    "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",

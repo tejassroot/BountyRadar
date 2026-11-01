@@ -21,7 +21,8 @@ const state = {
   isSyncing: false,
   activeFilter: "all",
   activeCountry: "all",
-  searchQuery: ""
+  searchQuery: "",
+  visibleLimit: 100
 };
 
 // UI Elements
@@ -97,6 +98,7 @@ const tgFieldsGroup = document.getElementById("tg-fields-group");
 const settingEmailEnabled = document.getElementById("setting-email-enabled");
 const settingEmailKey = document.getElementById("setting-email-key");
 const settingEmailTo = document.getElementById("setting-email-to");
+const settingEmailFrom = document.getElementById("setting-email-from");
 const emailToggleVisibility = document.getElementById("email-toggle-visibility");
 const btnTestEmail = document.getElementById("btn-test-email");
 const emailTestStatus = document.getElementById("email-test-status");
@@ -106,7 +108,7 @@ let currentSettings = {
   syncIntervalMinutes: 360,
   notifications: true,
   telegram: { enabled: false, botToken: "", chatId: "" },
-  email: { enabled: false, apiKey: "", toEmail: "" }
+  email: { enabled: false, apiKey: "", toEmail: "", fromEmail: "" }
 };
 
 // Metrics Counters
@@ -265,8 +267,6 @@ function matchDomainAgainstPrograms(host, programs) {
           if (cleanHost === root || cleanHost.endsWith("." + root)) {
             return prog;
           }
-        } else if (cleanD.includes(".") && !cleanD.startsWith(".") && cleanHost.endsWith("." + cleanD)) {
-          return prog;
         }
       }
     }
@@ -281,6 +281,13 @@ function openExternalUrl(url) {
     return;
   }
   let finalUrl = String(url).trim();
+  if (finalUrl.startsWith("mailto:")) {
+    window.open(finalUrl, "_blank");
+    return;
+  }
+  if (finalUrl.startsWith("/") && !finalUrl.startsWith("//")) {
+    finalUrl = "https://bugcrowd.com" + finalUrl;
+  }
   if (!/^https?:\/\//i.test(finalUrl)) {
     finalUrl = "https://" + finalUrl;
   }
@@ -635,7 +642,7 @@ function renderList() {
   }
   emptyEl.classList.add("hidden");
 
-  const displaySlice = filtered.slice(0, 120);
+  const displaySlice = filtered.slice(0, state.visibleLimit || 100);
   const fragment = document.createDocumentFragment();
 
   for (const prog of displaySlice) {
@@ -906,6 +913,22 @@ function renderList() {
   }
 
   programListEl.appendChild(fragment);
+
+  if (filtered.length > displaySlice.length) {
+    const loadMoreRow = document.createElement("div");
+    loadMoreRow.className = "load-more-row";
+
+    const loadMoreBtn = document.createElement("button");
+    loadMoreBtn.className = "btn-load-more";
+    loadMoreBtn.textContent = `⚡ Load More (+100) — Showing ${displaySlice.length} of ${filtered.length.toLocaleString()}`;
+    loadMoreBtn.addEventListener("click", () => {
+      state.visibleLimit = (state.visibleLimit || 100) + 100;
+      renderList();
+    });
+
+    loadMoreRow.appendChild(loadMoreBtn);
+    programListEl.appendChild(loadMoreRow);
+  }
 }
 
 // Recon Tool File Download Helper
@@ -945,8 +968,9 @@ function exportForBurpScope(filteredPrograms) {
   for (const p of filteredPrograms) {
     if (Array.isArray(p.domains)) {
       for (const d of p.domains) {
-        const isWild = d.startsWith("*.");
-        const root = isWild ? d.slice(2).trim() : d.trim();
+        const isWild = d.startsWith("*.") || d.startsWith("*");
+        const root = d.replace(/^\*\.?/, "").trim();
+        if (!root) continue;
         // Regex matches both root domain and any subdomain for wildcards
         const hostRegex = isWild ? `^(.*\\.)?${root.replace(/\./g, "\\.")}$` : `^${root.replace(/\./g, "\\.")}$`;
         includeRules.push({
@@ -967,6 +991,31 @@ function exportForBurpScope(filteredPrograms) {
   };
   downloadFile(JSON.stringify(burpScope, null, 2), `bountyradar-burp-scope-${Date.now()}.json`, "application/json");
   showToast(`Exported ${includeRules.length} Burp Scope rules!`, "🎯");
+}
+
+function exportForCaidoScope(filteredPrograms) {
+  const rules = [];
+  for (const p of filteredPrograms) {
+    if (Array.isArray(p.domains)) {
+      for (const d of p.domains) {
+        const isWild = d.startsWith("*.") || d.startsWith("*");
+        const root = d.replace(/^\*\.?/, "").trim().toLowerCase();
+        if (!root) continue;
+        rules.push({
+          name: p.name || root,
+          wildcard: isWild,
+          host: root
+        });
+      }
+    }
+  }
+  const caidoScope = {
+    version: "1.0",
+    name: `BountyRadar-Scope-${state.activeFilter}`,
+    rules: rules
+  };
+  downloadFile(JSON.stringify(caidoScope, null, 2), `bountyradar-caido-scope-${Date.now()}.json`, "application/json");
+  showToast(`Exported ${rules.length} scope rules for Caido!`, "🛡️");
 }
 
 function exportForSubfinder(filteredPrograms) {
@@ -1016,6 +1065,9 @@ if (exportBtn && exportMenu) {
           break;
         case "burp":
           exportForBurpScope(exportData);
+          break;
+        case "caido":
+          exportForCaidoScope(exportData);
           break;
         case "subfinder":
           exportForSubfinder(exportData);
@@ -1137,12 +1189,14 @@ async function refreshState() {
 
 // Search Inputs & Clear
 searchInput.addEventListener("input", (e) => {
+  state.visibleLimit = 100;
   state.searchQuery = e.target.value;
   searchClearBtn.classList.toggle("hidden", state.searchQuery === "");
   renderList();
 });
 
 searchClearBtn.addEventListener("click", () => {
+  state.visibleLimit = 100;
   searchInput.value = "";
   state.searchQuery = "";
   searchClearBtn.classList.add("hidden");
@@ -1159,6 +1213,7 @@ metricCards.forEach((card) => {
     filterTabs.forEach((t) => {
       t.classList.toggle("active", t.getAttribute("data-filter") === targetFilter);
     });
+    state.visibleLimit = 100;
     state.activeFilter = targetFilter;
     state.searchQuery = "";
     searchInput.value = "";
@@ -1173,6 +1228,7 @@ chipsBtns.forEach((chip) => {
     const word = chip.getAttribute("data-word");
     if (!word) return;
 
+    state.visibleLimit = 100;
     const matchedTab = Array.from(filterTabs).find((t) => t.getAttribute("data-filter") === word);
     if (matchedTab) {
       filterTabs.forEach((t) => t.classList.remove("active"));
@@ -1195,6 +1251,7 @@ filterTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     filterTabs.forEach((t) => t.classList.remove("active"));
     tab.classList.add("active");
+    state.visibleLimit = 100;
     state.activeFilter = tab.getAttribute("data-filter");
     renderList();
   });
@@ -1205,6 +1262,7 @@ countryChips.forEach((chip) => {
   chip.addEventListener("click", () => {
     countryChips.forEach((c) => c.classList.remove("active"));
     chip.classList.add("active");
+    state.visibleLimit = 100;
     state.activeCountry = chip.getAttribute("data-country") || "all";
     renderList();
   });
@@ -1284,6 +1342,7 @@ function openSettingsModal() {
       : "re_12345678_...";
   }
   if (settingEmailTo) settingEmailTo.value = currentSettings.email?.toEmail || "";
+  if (settingEmailFrom) settingEmailFrom.value = currentSettings.email?.fromEmail || "";
 
   updateSettingsFieldsState();
   if (tgTestStatus) {
@@ -1367,7 +1426,8 @@ if (settingsSaveBtn) {
       email: {
         enabled: settingEmailEnabled ? settingEmailEnabled.checked : false,
         apiKey: enteredEmailKey ? enteredEmailKey : (currentSettings.email?.apiKey || ""),
-        toEmail: settingEmailTo ? settingEmailTo.value.trim() : ""
+        toEmail: settingEmailTo ? settingEmailTo.value.trim() : "",
+        fromEmail: settingEmailFrom ? settingEmailFrom.value.trim() : ""
       }
     };
 
@@ -1446,6 +1506,7 @@ if (btnTestEmail) {
   btnTestEmail.addEventListener("click", async () => {
     const apiKey = (settingEmailKey ? settingEmailKey.value.trim() : "") || currentSettings.email?.apiKey;
     const toEmail = (settingEmailTo ? settingEmailTo.value.trim() : "") || currentSettings.email?.toEmail;
+    const fromEmail = (settingEmailFrom ? settingEmailFrom.value.trim() : "") || currentSettings.email?.fromEmail;
 
     if (!apiKey || !toEmail) {
       if (emailTestStatus) {
@@ -1465,7 +1526,8 @@ if (btnTestEmail) {
       const res = await chrome.runtime.sendMessage({
         type: "BOUNTYRADAR_TEST_EMAIL",
         apiKey: apiKey,
-        toEmail: toEmail
+        toEmail: toEmail,
+        fromEmail: fromEmail
       });
 
       if (res && res.ok) {
