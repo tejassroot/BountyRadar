@@ -9,7 +9,11 @@
  */
 
 if (typeof importScripts === "function") {
-  importScripts("feeds.js");
+  try {
+    importScripts("feeds.js");
+  } catch (err) {
+    console.error("[BountyRadar] Failed to load feeds.js:", err);
+  }
 }
 
 const STORAGE_KEYS = {
@@ -157,20 +161,23 @@ const PLATFORM_HOSTS = new Set([
   "hackenproof.com", "bugbounty.ch", "openbugbounty.org", "federacy.com"
 ]);
 
-const SHARED_INFRASTRUCTURE_ROOTS = new Set([
-  "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
-  "windows.net", "trafficmanager.net", "blob.core.windows.net",
-  "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
-  "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
-  "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
-  "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
-  "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
-  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
-  "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
-  "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
-  "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
-  "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
-]);
+// Inherits SHARED_INFRASTRUCTURE_ROOTS from feeds.js (loaded via importScripts)
+if (typeof SHARED_INFRASTRUCTURE_ROOTS === "undefined") {
+  globalThis.SHARED_INFRASTRUCTURE_ROOTS = new Set([
+    "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
+    "windows.net", "trafficmanager.net", "blob.core.windows.net",
+    "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
+    "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
+    "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
+    "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
+    "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
+    "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
+    "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
+    "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
+    "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
+    "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
+  ]);
+}
 
 // Active Tab Target Sniffer (Evaluates if current browser tab is in-scope)
 function matchDomainAgainstPrograms(host, programs) {
