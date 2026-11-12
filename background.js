@@ -47,7 +47,7 @@ async function getStorageData() {
   ]);
 
   const defaultSettings = {
-    syncIntervalMinutes: 360,
+    syncIntervalMinutes: 60,
     notifications: true,
     securityTxtSniffer: true,
     telegram: { enabled: false, botToken: "", chatId: "" },
@@ -934,6 +934,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         ...(msg.settings || {})
       };
       await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: newSettings });
+      if (newSettings.syncIntervalMinutes && chrome.alarms) {
+        chrome.alarms.create(ALARM_NAME, {
+          periodInMinutes: Number(newSettings.syncIntervalMinutes)
+        });
+      }
       sendResponse({ ok: true, settings: newSettings });
     });
     return true;

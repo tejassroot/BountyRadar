@@ -3,3 +3,5 @@ web-ext-artifacts/
 node_modules/
 .DS_Store
 *.log
+logs/
+dist/known-programs.json

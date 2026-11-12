@@ -1,0 +1,23 @@
+{
+  "name": "bountyradar",
+  "version": "1.4.0",
+  "description": "Autonomous 24/7 Bug Bounty & VDP Discovery Radar Browser Extension",
+  "private": true,
+  "main": "background.js",
+  "scripts": {
+    "scrap:247": "node daemon.js",
+    "scrap:once": "node daemon.js --once",
+    "package": "mkdir -p dist && zip -r dist/bountyradar-latest.zip ./* -x 'dist/*' '.git/*' 'logs/*' 'node_modules/*'"
+  },
+  "keywords": [
+    "bugbounty",
+    "vdp",
+    "scraper",
+    "recon",
+    "extension",
+    "burp",
+    "caido"
+  ],
+  "author": "BountyRadar",
+  "license": "MIT"
+}

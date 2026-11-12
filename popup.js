@@ -88,6 +88,7 @@ const settingsModal = document.getElementById("settings-modal");
 const settingsCloseBtn = document.getElementById("settings-close-btn");
 const settingsCancelBtn = document.getElementById("settings-cancel-btn");
 const settingsSaveBtn = document.getElementById("settings-save-btn");
+const settingSyncInterval = document.getElementById("setting-sync-interval");
 const settingTgEnabled = document.getElementById("setting-tg-enabled");
 const settingTgToken = document.getElementById("setting-tg-token");
 const settingTgChatId = document.getElementById("setting-tg-chatid");
@@ -105,7 +106,7 @@ const emailTestStatus = document.getElementById("email-test-status");
 const emailFieldsGroup = document.getElementById("email-fields-group");
 
 let currentSettings = {
-  syncIntervalMinutes: 360,
+  syncIntervalMinutes: 60,
   notifications: true,
   telegram: { enabled: false, botToken: "", chatId: "" },
   email: { enabled: false, apiKey: "", toEmail: "", fromEmail: "" }
@@ -1347,6 +1348,7 @@ function updateSettingsFieldsState() {
 
 function openSettingsModal() {
   if (!settingsModal) return;
+  if (settingSyncInterval) settingSyncInterval.value = String(currentSettings.syncIntervalMinutes || 60);
   if (settingTgEnabled) settingTgEnabled.checked = Boolean(currentSettings.telegram?.enabled);
   if (settingTgToken) {
     settingTgToken.value = "";
@@ -1440,6 +1442,7 @@ if (settingsSaveBtn) {
 
     const updatedSettings = {
       ...currentSettings,
+      syncIntervalMinutes: settingSyncInterval ? (parseInt(settingSyncInterval.value, 10) || 60) : 60,
       telegram: {
         enabled: settingTgEnabled ? settingTgEnabled.checked : false,
         botToken: enteredTgToken ? enteredTgToken : (currentSettings.telegram?.botToken || ""),
