@@ -55,6 +55,70 @@ body {
 }
 
 /* ==========================================================================
+   Fresh Drops Alert Banner
+   ========================================================================== */
+.fresh-drops-banner {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(16, 185, 129, 0.16));
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  margin: 8px 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.12);
+}
+
+.fresh-drops-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fresh-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  box-shadow: 0 0 8px var(--accent-amber);
+  animation: pulse-glow 2s infinite ease-in-out;
+}
+
+.fresh-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent-amber);
+  font-family: var(--font-mono);
+  display: block;
+}
+
+.fresh-subtitle {
+  font-size: 10px;
+  color: var(--text-muted);
+  display: block;
+}
+
+.btn-fresh-action {
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: var(--accent-amber);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.btn-fresh-action:hover {
+  background: rgba(245, 158, 11, 0.35);
+  color: #fff;
+  border-color: #fff;
+}
+
+/* ==========================================================================
    Toast Notification
    ========================================================================== */
 .toast {
@@ -740,6 +804,52 @@ body {
   color: #38bdf8;
   border: 1px solid rgba(56, 189, 248, 0.35);
   font-weight: 700;
+}
+
+.badge-escalated {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  font-weight: 700;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.25);
+}
+
+.badge-expanded {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  font-weight: 700;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.2);
+}
+
+/* Newly Added Targets Highlight Box */
+.card-new-targets-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 78, 59, 0.25));
+  border: 1px dashed rgba(16, 185, 129, 0.5);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  margin-top: 4px;
+}
+
+.new-targets-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: #34d399;
+  font-family: var(--font-mono);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.new-targets-list {
+  font-size: 10.5px;
+  color: #f1f5f9;
+  font-family: var(--font-mono);
+  word-break: break-all;
+  line-height: 1.4;
 }
 
 /* Card Scope / Domains Row */

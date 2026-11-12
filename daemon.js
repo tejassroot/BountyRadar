@@ -55,19 +55,46 @@ async function sendTelegramNotification(token, chatId, text) {
   }
 }
 
-function loadKnownIds() {
+function escapeTelegramHtml(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function loadKnownPrograms() {
   if (fs.existsSync(CACHE_FILE)) {
     try {
       const data = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8"));
-      return new Set(Array.isArray(data) ? data : data.ids || []);
+      if (Array.isArray(data)) {
+        const map = new Map();
+        for (const id of data) {
+          map.set(String(id).toLowerCase(), { hasBounty: false, domains: [] });
+        }
+        return map;
+      } else if (typeof data === "object" && data !== null) {
+        const map = new Map();
+        for (const [k, v] of Object.entries(data)) {
+          map.set(k.toLowerCase(), {
+            hasBounty: Boolean(v && v.hasBounty),
+            domains: Array.isArray(v && v.domains) ? v.domains : []
+          });
+        }
+        return map;
+      }
     } catch (_) {}
   }
-  return new Set();
+  return new Map();
 }
 
-function saveKnownIds(idsSet) {
+function saveKnownPrograms(progMap) {
   try {
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(Array.from(idsSet), null, 2));
+    const obj = {};
+    for (const [k, v] of progMap.entries()) {
+      obj[k] = v;
+    }
+    fs.writeFileSync(CACHE_FILE, JSON.stringify(obj, null, 2));
   } catch (err) {
     log(`[-] Failed saving cache: ${err.message}`);
   }
@@ -78,8 +105,8 @@ async function scrapeCycle() {
   log("📡 Starting 24/7 Autonomous Bug Bounty Scraper Cycle...");
   log("==========================================================");
 
-  const knownIds = loadKnownIds();
-  const isFirstRun = knownIds.size === 0;
+  const knownMap = loadKnownPrograms();
+  const isFirstRun = knownMap.size === 0;
 
   try {
     const startTime = Date.now();
@@ -88,43 +115,106 @@ async function scrapeCycle() {
 
     log(`[+] Scraped ${programs.length.toLocaleString()} verified programs in ${duration}s`);
 
-    const freshDiscoveries = [];
-    let newKnownCount = 0;
+    const freshPrograms = [];
+    const expandedPrograms = [];
+    const escalatedPrograms = [];
 
     for (const prog of programs) {
       const id = String(prog.id || prog.url).toLowerCase();
-      if (!knownIds.has(id)) {
-        knownIds.add(id);
-        newKnownCount++;
+      const existing = knownMap.get(id);
+      const progDomains = Array.isArray(prog.domains) ? prog.domains : [];
+
+      if (!existing) {
+        knownMap.set(id, {
+          hasBounty: Boolean(prog.hasBounty),
+          domains: progDomains
+        });
         if (!isFirstRun) {
-          freshDiscoveries.push(prog);
+          freshPrograms.push(prog);
         }
+      } else {
+        const wasVdpOnly = !existing.hasBounty && Boolean(prog.hasBounty);
+        const existingDomains = Array.isArray(existing.domains) ? existing.domains : [];
+        const newDomains = progDomains.filter((d) => !existingDomains.includes(d));
+
+        if (!isFirstRun && wasVdpOnly) {
+          escalatedPrograms.push(prog);
+        }
+        if (!isFirstRun && newDomains.length > 0) {
+          expandedPrograms.push({
+            ...prog,
+            newDomainsAdded: newDomains
+          });
+        }
+
+        knownMap.set(id, {
+          hasBounty: Boolean(prog.hasBounty),
+          domains: Array.from(new Set([...existingDomains, ...progDomains]))
+        });
       }
     }
 
-    saveKnownIds(knownIds);
+    saveKnownPrograms(knownMap);
 
     if (isFirstRun) {
-      log(`[i] Baseline initialized: ${knownIds.size.toLocaleString()} programs indexed. Monitoring for new drops 24/7.`);
-    } else if (freshDiscoveries.length > 0) {
-      log(`🔥 ALERT: Discovered ${freshDiscoveries.length} NEW programs!`);
+      log(`[i] Baseline initialized: ${knownMap.size.toLocaleString()} programs indexed. Monitoring for new drops 24/7.`);
+    } else {
+      let totalAlerts = freshPrograms.length + expandedPrograms.length + escalatedPrograms.length;
 
-      for (const p of freshDiscoveries) {
-        const rew = p.maxReward ? `💰 Up to $${Number(p.maxReward).toLocaleString()}` : (p.hasBounty ? "💰 Cash Bounty" : "🎯 VDP");
-        log(`   → [${p.platform || 'Self-Hosted'}] ${p.name || p.company} (${rew}) - ${p.url}`);
+      // 1. Newly launched programs
+      if (freshPrograms.length > 0) {
+        log(`🔥 ALERT: Discovered ${freshPrograms.length} NEW programs!`);
+        for (const p of freshPrograms) {
+          const rew = p.maxReward ? `💰 Up to $${Number(p.maxReward).toLocaleString()}` : (p.hasBounty ? "💰 Cash Bounty" : "🎯 VDP");
+          log(`   → [${p.platform || 'Self-Hosted'}] ${p.name || p.company} (${rew}) - ${p.url}`);
 
-        if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
-          const msg = `🚨 <b>New Bug Bounty Scope Discovered!</b>\n\n` +
-            `🏢 <b>Company:</b> ${p.name || p.company}\n` +
-            `⚡ <b>Platform:</b> ${p.platform || "Self-Hosted"}\n` +
-            `💵 <b>Reward:</b> ${rew}\n` +
-            `🌐 <b>Target Scope:</b> ${(p.domains || []).slice(0, 3).join(", ") || "Web Scope"}\n` +
-            `🔗 <b>Policy:</b> <a href="${p.url}">View Program Rules</a>`;
-          await sendTelegramNotification(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, msg);
+          if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+            const msg = `🚨 <b>New Bug Bounty Program Discovered!</b>\n\n` +
+              `🏢 <b>Company:</b> ${escapeTelegramHtml(p.name || p.company)}\n` +
+              `⚡ <b>Platform:</b> ${escapeTelegramHtml(p.platform || "Self-Hosted")}\n` +
+              `💵 <b>Reward:</b> ${rew}\n` +
+              `🌐 <b>Target Scope:</b> <code>${escapeTelegramHtml((p.domains || []).slice(0, 4).join(", ") || "Web Scope")}</code>\n` +
+              `🔗 <b>Policy:</b> <a href="${p.url}">View Program Rules</a>`;
+            await sendTelegramNotification(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, msg);
+          }
         }
       }
-    } else {
-      log(`[✓] Cycle complete. No new programs since last check. All ${knownIds.size.toLocaleString()} targets current.`);
+
+      // 2. Newly expanded scopes / domains
+      if (expandedPrograms.length > 0) {
+        log(`⚡ ALERT: ${expandedPrograms.length} programs EXPANDED SCOPE with new domains!`);
+        for (const p of expandedPrograms) {
+          log(`   → [Scope Expansion] ${p.name || p.company}: Added ${p.newDomainsAdded.join(", ")}`);
+          if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+            const msg = `⚡ <b>Target Scope Expansion!</b>\n\n` +
+              `🏢 <b>Company:</b> ${escapeTelegramHtml(p.name || p.company)}\n` +
+              `⚡ <b>Platform:</b> ${escapeTelegramHtml(p.platform || "Self-Hosted")}\n` +
+              `🎯 <b>New Targets:</b> <code>${escapeTelegramHtml(p.newDomainsAdded.slice(0, 5).join(", "))}</code>\n` +
+              `🔗 <b>Policy:</b> <a href="${p.url}">View Updated Scope</a>`;
+            await sendTelegramNotification(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, msg);
+          }
+        }
+      }
+
+      // 3. Bounty Escalations (VDP -> Cash)
+      if (escalatedPrograms.length > 0) {
+        log(`💰 ALERT: ${escalatedPrograms.length} programs ESCALATED to Cash Bounties!`);
+        for (const p of escalatedPrograms) {
+          log(`   → [Escalated to Bounty] ${p.name || p.company} - ${p.url}`);
+          if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+            const msg = `💰 <b>Program Escalated to Cash Bounties!</b>\n\n` +
+              `🏢 <b>Company:</b> ${escapeTelegramHtml(p.name || p.company)}\n` +
+              `⚡ <b>Platform:</b> ${escapeTelegramHtml(p.platform || "Self-Hosted")}\n` +
+              `💵 <b>Status:</b> Escalated from unpaid VDP to Cash Rewards\n` +
+              `🔗 <b>Policy:</b> <a href="${p.url}">View Program Rules</a>`;
+            await sendTelegramNotification(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, msg);
+          }
+        }
+      }
+
+      if (totalAlerts === 0) {
+        log(`[✓] Cycle complete. No new programs or scope changes. All ${knownMap.size.toLocaleString()} targets current.`);
+      }
     }
   } catch (err) {
     log(`[-] Scraping cycle error: ${err.message}`);

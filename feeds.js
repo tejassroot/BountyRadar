@@ -4,6 +4,15 @@
  * without requiring the user to visit websites.
  */
 
+if (typeof require !== "undefined") {
+  try {
+    const dns = require("dns");
+    if (dns && dns.setDefaultResultOrder) {
+      dns.setDefaultResultOrder("ipv4first");
+    }
+  } catch (_) {}
+}
+
 function detectPlatform(url) {
   if (!url) return "Self-Hosted";
   const u = url.toLowerCase();
@@ -121,7 +130,11 @@ const SHARED_INFRASTRUCTURE_ROOTS = new Set([
   "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
   "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
   "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
-  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org"
+  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
+  "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
+  "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
+  "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
+  "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
 ]);
 
 function getRootDomainAndOrg(hostOrWildcard) {
@@ -186,6 +199,10 @@ function cleanDomain(raw) {
   s = s.replace(/^\*\.?/, "").replace(/\*+/g, "").toLowerCase().trim();
   if (!s.includes(".") || s.endsWith(".") || s.startsWith(".")) return null;
   if (MULTI_PART_TLDS.has(s)) return null;
+
+  // False positive defense: Never allow bare shared multi-tenant hosts as program domains
+  if (SHARED_INFRASTRUCTURE_ROOTS.has(s)) return null;
+
   return isWildcard ? `*.${s}` : s;
 }
 
@@ -834,6 +851,7 @@ if (typeof module !== "undefined" && module.exports) {
     normalizeUrl,
     detectCountry,
     TLD_COUNTRY_MAP,
+    SHARED_INFRASTRUCTURE_ROOTS,
     fetchLiveFeed,
     getFavicon,
     fetchAllFeeds

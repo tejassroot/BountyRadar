@@ -49,6 +49,11 @@ const toastEl = document.getElementById("toast-notify");
 const toastMsg = document.getElementById("toast-msg");
 const toastIcon = document.getElementById("toast-icon");
 
+// Fresh Drops Alert Banner Elements
+const freshDropsBanner = document.getElementById("fresh-drops-banner");
+const freshDropsTitle = document.getElementById("fresh-drops-title");
+const btnViewFreshDrops = document.getElementById("btn-view-fresh-drops");
+
 // Update Banner Elements
 const updateBanner = document.getElementById("update-banner");
 const updateTitle = document.getElementById("update-title");
@@ -142,13 +147,37 @@ function timeAgo(timestamp) {
   return `${days}d ago`;
 }
 
+function renderFreshDropsBanner() {
+  if (!freshDropsBanner) return;
+  const freshItems = state.programs.filter((p) => p.isNew || p.isExpanded || p.isEscalated);
+  const freshCount = freshItems.length;
+  if (freshCount > 0) {
+    const expandedCount = freshItems.filter((p) => p.isExpanded).length;
+    const escalatedCount = freshItems.filter((p) => p.isEscalated).length;
+    const newProgsCount = freshItems.filter((p) => p.isNewProgram || (!p.isExpanded && !p.isEscalated)).length;
+
+    let titleText = `🔥 ${freshCount} NEW DROPS DETECTED`;
+    if (expandedCount > 0 && newProgsCount === 0) {
+      titleText = `⚡ ${expandedCount} SCOPE EXPANSION${expandedCount > 1 ? "S" : ""} DETECTED`;
+    } else if (expandedCount > 0 && newProgsCount > 0) {
+      titleText = `🔥 ${newProgsCount} NEW PROGRAM${newProgsCount > 1 ? "S" : ""} + ⚡ ${expandedCount} EXPANSION${expandedCount > 1 ? "S" : ""}`;
+    } else if (escalatedCount > 0 && newProgsCount === 0) {
+      titleText = `💰 ${escalatedCount} BOUNTY ESCALATION${escalatedCount > 1 ? "S" : ""} DETECTED`;
+    }
+    if (freshDropsTitle) freshDropsTitle.textContent = titleText;
+    freshDropsBanner.classList.remove("hidden");
+  } else {
+    freshDropsBanner.classList.add("hidden");
+  }
+}
+
 function updateMetrics() {
   statTotalEl.textContent = state.programs.length.toLocaleString();
 
   const totalTargets = state.programs.reduce((acc, p) => acc + (p.domains ? p.domains.length : 0), 0);
   if (statTargetsEl) statTargetsEl.textContent = totalTargets.toLocaleString();
 
-  const freshCount = state.programs.filter((p) => p.isNew).length;
+  const freshCount = state.programs.filter((p) => p.isNew || p.isExpanded || p.isEscalated).length;
   statFreshEl.textContent = freshCount.toLocaleString();
 
   const selfHostedCount = state.programs.filter((p) => p.isSelfHosted).length;
@@ -158,6 +187,7 @@ function updateMetrics() {
   if (statPrivateEl) statPrivateEl.textContent = privateCount.toLocaleString();
 
   lastSyncLabel.textContent = `Last synced: ${timeAgo(state.lastSync)}`;
+  renderFreshDropsBanner();
 }
 
 // Category matcher helper for asset types
@@ -195,7 +225,7 @@ function matchesFilter(p) {
 
   if (state.activeFilter === "bookmarks") return state.bookmarks.includes(p.id);
   if (state.activeFilter === "wildcards") return Boolean(p.isWildcard);
-  if (state.activeFilter === "fresh") return p.isNew;
+  if (state.activeFilter === "fresh") return Boolean(p.isNew || p.isExpanded || p.isEscalated);
   if (state.activeFilter === "private") return p.isPrivate;
   if (state.activeFilter === "selfhosted") return p.isSelfHosted;
   if (state.activeFilter === "bugcrowd") return p.platform === "Bugcrowd";
@@ -241,19 +271,37 @@ const PLATFORM_HOSTS = new Set([
   "hackenproof.com", "bugbounty.ch", "openbugbounty.org", "federacy.com"
 ]);
 
+const SHARED_INFRASTRUCTURE_ROOTS = new Set([
+  "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
+  "windows.net", "trafficmanager.net", "blob.core.windows.net",
+  "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
+  "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
+  "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
+  "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
+  "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
+  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
+  "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
+  "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
+  "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
+  "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
+]);
+
 // Active Tab Domain Matcher
 function matchDomainAgainstPrograms(host, programs) {
   if (!host || !programs || programs.length === 0) return null;
   const cleanHost = host.toLowerCase().trim();
 
+  // Guard: Never match bare shared infrastructure roots
+  if (SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost)) return null;
+
   for (const prog of programs) {
     if (!prog) continue;
 
-    // Only match prog.url if self-hosted (avoid matching shared bounty platform domains)
+    // Only match prog.url if self-hosted (avoid matching shared bounty platform domains & doc hosts)
     if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
       try {
         const uHost = new URL(prog.url).hostname.replace(/^www\./, "").toLowerCase();
-        if (uHost && !PLATFORM_HOSTS.has(uHost)) {
+        if (uHost && !PLATFORM_HOSTS.has(uHost) && !SHARED_INFRASTRUCTURE_ROOTS.has(uHost)) {
           if (cleanHost === uHost || cleanHost.endsWith("." + uHost)) return prog;
         }
       } catch (_) {}
@@ -265,8 +313,10 @@ function matchDomainAgainstPrograms(host, programs) {
         if (cleanD === cleanHost) return prog;
         if (cleanD.startsWith("*.")) {
           const root = cleanD.slice(2);
-          if (cleanHost === root || cleanHost.endsWith("." + root)) {
-            return prog;
+          if (!SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
+            if (cleanHost === root || cleanHost.endsWith("." + root)) {
+              return prog;
+            }
           }
         }
       }
@@ -710,11 +760,28 @@ function renderList() {
     const badges = document.createElement("div");
     badges.className = "card-badges";
 
-    if (prog.isNew) {
+    if (prog.isNewProgram || (prog.isNew && !prog.isExpanded && !prog.isEscalated)) {
       const newBadge = document.createElement("span");
       newBadge.className = "badge badge-new";
       newBadge.textContent = "🔥 NEW";
+      newBadge.title = "Newly launched bug bounty program";
       badges.appendChild(newBadge);
+    }
+
+    if (prog.isEscalated) {
+      const escBadge = document.createElement("span");
+      escBadge.className = "badge badge-escalated";
+      escBadge.textContent = "💰 NEW BOUNTY";
+      escBadge.title = "Escalated from unpaid VDP to cash rewards!";
+      badges.appendChild(escBadge);
+    }
+
+    if (prog.isExpanded) {
+      const expBadge = document.createElement("span");
+      expBadge.className = "badge badge-expanded";
+      expBadge.textContent = "⚡ NEW SCOPE";
+      expBadge.title = "Scope expanded with newly added target domains!";
+      badges.appendChild(expBadge);
     }
 
     if (prog.isPrivate) {
@@ -823,6 +890,24 @@ function renderList() {
       scopeRow.appendChild(domText);
       scopeRow.appendChild(copyBtn);
       card.appendChild(scopeRow);
+    }
+
+    // Newly Added Targets Highlight Box
+    if (prog.isExpanded && Array.isArray(prog.newDomainsAdded) && prog.newDomainsAdded.length > 0) {
+      const newTargetsBox = document.createElement("div");
+      newTargetsBox.className = "card-new-targets-box";
+
+      const label = document.createElement("span");
+      label.className = "new-targets-label";
+      label.textContent = "⚡ Newly Added Scope Targets:";
+
+      const list = document.createElement("span");
+      list.className = "new-targets-list";
+      list.textContent = prog.newDomainsAdded.join(", ");
+
+      newTargetsBox.appendChild(label);
+      newTargetsBox.appendChild(list);
+      card.appendChild(newTargetsBox);
     }
 
     // Display Saved Recon Note if exists
@@ -1290,6 +1375,21 @@ countryChips.forEach((chip) => {
     renderList();
   });
 });
+
+// Fresh Drops Banner Action
+if (btnViewFreshDrops) {
+  btnViewFreshDrops.addEventListener("click", () => {
+    filterTabs.forEach((t) => {
+      t.classList.toggle("active", t.getAttribute("data-filter") === "fresh");
+    });
+    state.visibleLimit = 100;
+    state.activeFilter = "fresh";
+    state.searchQuery = "";
+    searchInput.value = "";
+    searchClearBtn.classList.add("hidden");
+    renderList();
+  });
+}
 
 // Sync Button
 syncBtn.addEventListener("click", () => {

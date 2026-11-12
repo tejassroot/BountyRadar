@@ -157,19 +157,37 @@ const PLATFORM_HOSTS = new Set([
   "hackenproof.com", "bugbounty.ch", "openbugbounty.org", "federacy.com"
 ]);
 
+const SHARED_INFRASTRUCTURE_ROOTS = new Set([
+  "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
+  "windows.net", "trafficmanager.net", "blob.core.windows.net",
+  "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
+  "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
+  "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
+  "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
+  "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
+  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
+  "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
+  "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
+  "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
+  "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
+]);
+
 // Active Tab Target Sniffer (Evaluates if current browser tab is in-scope)
 function matchDomainAgainstPrograms(host, programs) {
   if (!host || !programs || programs.length === 0) return null;
   const cleanHost = host.toLowerCase().trim();
 
+  // Guard: Never match bare shared infrastructure roots
+  if (SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost)) return null;
+
   for (const prog of programs) {
     if (!prog) continue;
 
-    // Check program URL hostname ONLY if self-hosted (avoid matching shared platforms like hackerone.com)
+    // Check program URL hostname ONLY if self-hosted (avoid matching shared platforms & documentation hosts)
     if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
       try {
         const uHost = new URL(prog.url).hostname.replace(/^www\./, "").toLowerCase();
-        if (uHost && !PLATFORM_HOSTS.has(uHost)) {
+        if (uHost && !PLATFORM_HOSTS.has(uHost) && !SHARED_INFRASTRUCTURE_ROOTS.has(uHost)) {
           if (cleanHost === uHost || cleanHost.endsWith("." + uHost)) return prog;
         }
       } catch (_) {}
@@ -183,8 +201,11 @@ function matchDomainAgainstPrograms(host, programs) {
 
         if (cleanD.startsWith("*.")) {
           const root = cleanD.slice(2);
-          if (cleanHost === root || cleanHost.endsWith("." + root)) {
-            return prog;
+          // Safety defense: Never match if wildcard root is a shared multi-tenant domain
+          if (!SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
+            if (cleanHost === root || cleanHost.endsWith("." + root)) {
+              return prog;
+            }
           }
         }
       }
@@ -540,13 +561,18 @@ async function sendTelegramAlert(botToken, chatId, programs, isTest = false) {
     const sorted = programs.slice().sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0));
     const sample = sorted.slice(0, 6);
     sample.forEach((p, idx) => {
-      const type = p.hasBounty ? "💰 Bounty" : "🎯 VDP";
+      let type = p.hasBounty ? "💰 Bounty" : "🎯 VDP";
+      if (p.isEscalated) type += " (🔥 ESCALATED TO CASH)";
+      if (p.isExpanded) type += " (⚡ SCOPE EXPANDED)";
+
       const host = p.isSelfHosted ? "🌐 Self-Hosted" : `🏢 ${escapeTelegramHtml(p.platform)}`;
       const name = escapeTelegramHtml(p.name || "Unknown");
       const url = escapeTelegramHtml(p.url || "#");
       text += `${idx + 1}. <b><a href="${url}">${name}</a></b>\n`;
-      text += `• Type: ${type} | ${host}\n`;
-      if (p.domains && p.domains.length > 0) {
+      text += `• Status: ${type} | ${host}\n`;
+      if (p.newDomainsAdded && p.newDomainsAdded.length > 0) {
+        text += `• ⚡ <b>New Targets:</b> <code>${escapeTelegramHtml(p.newDomainsAdded.slice(0, 4).join(", "))}</code>\n`;
+      } else if (p.domains && p.domains.length > 0) {
         const topDomains = escapeTelegramHtml(p.domains.slice(0, 3).join(", "));
         text += `• In-Scope: <code>${topDomains}</code>\n`;
       }
@@ -707,31 +733,56 @@ async function syncFeeds(isPeriodic = false) {
         const newProg = {
           ...item,
           firstSeen: now,
-          isNew: true
+          isNew: true,
+          isNewProgram: true
         };
         updatedPrograms.push(newProg);
         justDiscovered.push(newProg);
       } else if (existing) {
-        // Check if bounty escalated from VDP
+        // 1. Check if bounty escalated from VDP
         const wasVdpOnly = !existing.hasBounty && item.hasBounty;
-        if (wasVdpOnly && !isFirstRun) {
+
+        // 2. Check if NEW target domains/scopes were added
+        const existingDomains = Array.isArray(existing.domains) ? existing.domains : [];
+        const itemDomains = Array.isArray(item.domains) ? item.domains : [];
+        const newDomainsAdded = itemDomains.filter((d) => !existingDomains.includes(d));
+        const hasScopeExpansion = newDomainsAdded.length > 0 && !isFirstRun;
+
+        const isFresh = wasVdpOnly || hasScopeExpansion;
+
+        if (isFresh && !isFirstRun) {
           newlyFoundCount++;
-          justDiscovered.push({ ...item, firstSeen: now, isNew: true, isEscalated: true });
+          justDiscovered.push({
+            ...item,
+            firstSeen: now,
+            isNew: true,
+            isEscalated: wasVdpOnly,
+            isExpanded: hasScopeExpansion,
+            newDomainsAdded
+          });
         }
         updatedPrograms.push({
           ...item,
           firstSeen: existing.firstSeen || now,
-          isNew: existing.isNew || wasVdpOnly,
-          isEscalated: wasVdpOnly
+          isNew: existing.isNew || isFresh,
+          isEscalated: wasVdpOnly || existing.isEscalated,
+          isExpanded: hasScopeExpansion || existing.isExpanded,
+          newDomainsAdded: hasScopeExpansion ? newDomainsAdded : (existing.newDomainsAdded || [])
         });
       } else {
-        // First run baseline: mark existing feeds as already known and notified to avoid spamming old sites
+        // First run baseline: mark existing feeds
         updatedKnownIds.add(key);
         updatedNotifiedIds.add(key);
+        // On initial install, surface the top 15 highest-value bounty programs as initial fresh discoveries
+        const isInitialFresh = isFirstRun && item.hasBounty && item.domains && item.domains.length >= 3 && newlyFoundCount < 15;
+        if (isInitialFresh) {
+          newlyFoundCount++;
+        }
         updatedPrograms.push({
           ...item,
           firstSeen: now,
-          isNew: false
+          isNew: isInitialFresh,
+          isNewProgram: isInitialFresh
         });
       }
     }
