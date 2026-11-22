@@ -12,7 +12,7 @@ dns.setDefaultResultOrder("ipv4first");
 
 const fs = require("fs");
 const path = require("path");
-const { fetchAllFeeds } = require("./feeds.js");
+const { fetchAllFeeds, cleanDomain } = require("./feeds.js");
 
 const INTERVAL_MINUTES = parseInt(process.env.SCRAPE_INTERVAL_MINUTES || "30", 10);
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -76,9 +76,17 @@ function loadKnownPrograms() {
       } else if (typeof data === "object" && data !== null) {
         const map = new Map();
         for (const [k, v] of Object.entries(data)) {
+          const rawDomains = Array.isArray(v && v.domains) ? v.domains : [];
+          const progName = (v && v.name) || "";
+          // Purge any legacy subdomains or invalid domains from cached records
+          const cleanedDomains = Array.from(new Set(rawDomains.map(d => cleanDomain(d, progName)).filter(Boolean)));
           map.set(k.toLowerCase(), {
+            id: v && v.id,
+            name: v && v.name,
+            url: v && v.url,
+            platform: v && v.platform,
             hasBounty: Boolean(v && v.hasBounty),
-            domains: Array.isArray(v && v.domains) ? v.domains : []
+            domains: cleanedDomains
           });
         }
         return map;
@@ -127,6 +135,10 @@ async function scrapeCycle() {
 
       if (!existing) {
         knownMap.set(id, {
+          id: prog.id,
+          name: prog.name,
+          url: prog.url,
+          platform: prog.platform,
           hasBounty: Boolean(prog.hasBounty),
           domains: progDomains
         });
@@ -149,8 +161,12 @@ async function scrapeCycle() {
         }
 
         knownMap.set(id, {
+          id: prog.id,
+          name: prog.name,
+          url: prog.url,
+          platform: prog.platform,
           hasBounty: Boolean(prog.hasBounty),
-          domains: Array.from(new Set([...existingDomains, ...progDomains]))
+          domains: progDomains
         });
       }
     }

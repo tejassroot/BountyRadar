@@ -174,7 +174,11 @@ function isAllowedVendorDomain(rootDomain, progName) {
   const allowedVendors = PLATFORM_VENDOR_MAP[rootDomain];
   if (!allowedVendors) return true;
   if (!progName) return false;
-  const lowerProg = String(progName).toLowerCase();
+  const lowerProg = String(progName).toLowerCase().trim();
+  // Reject marketplace app descriptions or tenant subdomains (e.g. "... for Atlassian", "... for Jira", "... for Google", or tenant hosts)
+  if (lowerProg.includes(" for ") || lowerProg.includes(" plugin") || lowerProg.includes(" extension") || lowerProg.endsWith(".net") || lowerProg.endsWith(".io")) {
+    return false;
+  }
   return allowedVendors.some(v => lowerProg.includes(v));
 }
 
