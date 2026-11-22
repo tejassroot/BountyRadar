@@ -210,10 +210,15 @@ function cleanDomain(raw) {
   if (!s.includes(".") || s.endsWith(".") || s.startsWith(".")) return null;
   if (MULTI_PART_TLDS.has(s)) return null;
 
-  // False positive defense: Never allow bare shared multi-tenant hosts as program domains
-  if (SHARED_INFRASTRUCTURE_ROOTS.has(s)) return null;
+  // Extract root/apex domain only (normalize subdomains to parent domain)
+  const parsed = getRootDomainAndOrg(s);
+  if (!parsed || !parsed.root) return null;
+  const root = parsed.root.toLowerCase().trim();
 
-  return isWildcard ? `*.${s}` : s;
+  // False positive defense: Never allow bare shared multi-tenant hosts as program domains
+  if (SHARED_INFRASTRUCTURE_ROOTS.has(root)) return null;
+
+  return isWildcard ? `*.${root}` : root;
 }
 
 function detectCountry(url, domains = []) {
@@ -799,36 +804,35 @@ async function fetchAllFeeds() {
     }
   }
 
-  // Ingest In-Scope Wildcards (Result #6)
+  // Ingest In-Scope Wildcards (Result #6) - Normalize to apex wildcards
   if (results[6] && results[6].status === "fulfilled" && typeof results[6].value === "string") {
     const wildcards = results[6].value.split("\n").map(s => s.trim()).filter(Boolean);
     for (const w of wildcards) {
       const parsed = getRootDomainAndOrg(w);
-      if (!parsed) continue;
-      const clean = cleanDomain(w) || w.replace(/^\*\.?/, "").toLowerCase();
-      const unstarred = clean.replace(/^\*\.?/, "");
+      if (!parsed || !parsed.root) continue;
+      if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
 
-      const matched = domainIndex.get(clean) || domainIndex.get(unstarred) || domainIndex.get(parsed.root);
+      const matched = domainIndex.get(parsed.root);
       if (matched) {
-        if (!matched.domains.includes(w)) matched.domains.push(w);
+        const wildcardRoot = `*.${parsed.root}`;
+        if (!matched.domains.includes(wildcardRoot)) matched.domains.push(wildcardRoot);
         matched.isWildcard = true;
       }
     }
   }
 
-  // Ingest In-Scope Domains (Result #7)
+  // Ingest In-Scope Domains (Result #7) - Ensure apex domain presence only (no subdomains)
   if (results[7] && results[7].status === "fulfilled" && typeof results[7].value === "string") {
     const domains = results[7].value.split("\n").map(s => s.trim()).filter(Boolean);
     for (const d of domains) {
       const parsed = getRootDomainAndOrg(d);
-      if (!parsed) continue;
-      const clean = cleanDomain(d) || d.toLowerCase();
-      const unstarred = clean.replace(/^\*\.?/, "");
+      if (!parsed || !parsed.root) continue;
+      if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
 
-      const matched = domainIndex.get(clean) || domainIndex.get(unstarred) || domainIndex.get(parsed.root);
+      const matched = domainIndex.get(parsed.root);
       if (matched) {
-        if (matched.domains.length < 50 && !matched.domains.includes(clean)) {
-          matched.domains.push(clean);
+        if (!matched.domains.includes(parsed.root)) {
+          matched.domains.push(parsed.root);
         }
       }
     }
@@ -858,6 +862,16 @@ async function fetchAllFeeds() {
       if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname)) continue;
     } catch (_) {
       continue;
+    }
+
+    // Retain strictly root apex domains and wildcard apex domains (filter out all subdomains)
+    if (Array.isArray(prog.domains)) {
+      const rootSet = new Set();
+      for (const d of prog.domains) {
+        const c = cleanDomain(d);
+        if (c) rootSet.add(c);
+      }
+      prog.domains = Array.from(rootSet);
     }
 
     if (prog.domains && prog.domains.some(d => d.startsWith("*"))) {

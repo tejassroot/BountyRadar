@@ -311,13 +311,16 @@ function matchDomainAgainstPrograms(host, programs) {
     if (Array.isArray(prog.domains)) {
       for (const d of prog.domains) {
         const cleanD = d.toLowerCase().trim();
-        if (cleanD === cleanHost) return prog;
         if (cleanD.startsWith("*.")) {
           const root = cleanD.slice(2);
           if (!SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
             if (cleanHost === root || cleanHost.endsWith("." + root)) {
               return prog;
             }
+          }
+        } else {
+          if (cleanHost === cleanD || cleanHost.endsWith("." + cleanD)) {
+            return prog;
           }
         }
       }

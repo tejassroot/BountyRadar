@@ -204,8 +204,6 @@ function matchDomainAgainstPrograms(host, programs) {
     if (Array.isArray(prog.domains)) {
       for (const d of prog.domains) {
         const cleanD = d.toLowerCase().trim();
-        if (cleanD === cleanHost) return prog;
-
         if (cleanD.startsWith("*.")) {
           const root = cleanD.slice(2);
           // Safety defense: Never match if wildcard root is a shared multi-tenant domain
@@ -213,6 +211,10 @@ function matchDomainAgainstPrograms(host, programs) {
             if (cleanHost === root || cleanHost.endsWith("." + root)) {
               return prog;
             }
+          }
+        } else {
+          if (cleanHost === cleanD || cleanHost.endsWith("." + cleanD)) {
+            return prog;
           }
         }
       }
