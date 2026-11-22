@@ -141,11 +141,42 @@ const SHARED_INFRASTRUCTURE_ROOTS = new Set([
   "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
   "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
   "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
-  "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
+  "medium.com", "notion.site", "notion.so", "gitbook.io",
   "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
-  "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
-  "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
+  "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
 ]);
+
+// Verified IANA/ICANN Public Top-Level Domains (prevents Android package IDs and non-domains)
+const VALID_TLDS = new Set("aaa,aarp,abb,abbott,abbvie,abc,able,abogado,abudhabi,ac,academy,accenture,accountant,accountants,aco,actor,ad,ads,adult,ae,aeg,aero,aetna,af,afl,africa,ag,agakhan,agency,ai,aig,airbus,airforce,airtel,akdn,al,alibaba,alipay,allfinanz,allstate,ally,alsace,alstom,am,amazon,americanexpress,americanfamily,amex,amfam,amica,amsterdam,analytics,android,anquan,anz,ao,aol,apartments,app,apple,aq,aquarelle,ar,arab,aramco,archi,army,arpa,art,arte,as,asda,asia,associates,at,athleta,attorney,au,auction,audi,audible,audio,auspost,author,auto,autos,aw,aws,ax,axa,az,azure,ba,baby,baidu,banamex,band,bank,bar,barcelona,barclaycard,barclays,barefoot,bargains,baseball,basketball,bauhaus,bayern,bb,bbc,bbt,bbva,bcg,bcn,bd,be,beats,beauty,beer,berlin,best,bestbuy,bet,bf,bg,bh,bharti,bi,bible,bid,bike,bing,bingo,bio,biz,bj,black,blackfriday,blockbuster,blog,bloomberg,blue,bm,bms,bmw,bn,bnpparibas,bo,boats,boehringer,bofa,bom,bond,boo,book,booking,bosch,bostik,boston,bot,boutique,box,br,bradesco,bridgestone,broadway,broker,brother,brussels,bs,bt,build,builders,business,buy,buzz,bv,bw,by,bz,bzh,ca,cab,cafe,cal,call,calvinklein,cam,camera,camp,canon,capetown,capital,capitalone,car,caravan,cards,care,career,careers,cars,casa,case,cash,casino,cat,catering,catholic,cba,cbn,cbre,cc,cd,center,ceo,cern,cf,cfa,cfd,cg,ch,chanel,channel,charity,chase,chat,cheap,chintai,christmas,chrome,church,ci,cipriani,circle,cisco,citadel,citi,citic,city,cl,claims,cleaning,click,clinic,clinique,clothing,cloud,club,clubmed,cm,cn,co,coach,codes,coffee,college,cologne,com,commbank,community,company,compare,computer,comsec,condos,construction,consulting,contact,contractors,cooking,cool,coop,corsica,country,coupon,coupons,courses,cpa,cr,credit,creditcard,creditunion,cricket,crown,crs,cruise,cruises,cu,cuisinella,cv,cw,cx,cy,cymru,cyou,cz,dad,dance,data,date,dating,datsun,day,dclk,dds,de,deal,dealer,deals,degree,delivery,dell,deloitte,delta,democrat,dental,dentist,desi,design,dev,dhl,diamonds,diet,digital,direct,directory,discount,discover,dish,diy,dj,dk,dm,dnp,do,docs,doctor,dog,domains,dot,download,drive,dtv,dubai,dupont,durban,dvag,dvr,dz,earth,eat,ec,eco,edeka,edu,education,ee,eg,email,emerck,energy,engineer,engineering,enterprises,epson,equipment,ericsson,erni,es,esq,estate,et,eu,eurovision,eus,events,exchange,expert,exposed,express,extraspace,fage,fail,fairwinds,faith,family,fan,fans,farm,farmers,fashion,fast,fedex,feedback,ferrari,ferrero,fi,fidelity,fido,film,final,finance,financial,fire,firestone,firmdale,fish,fishing,fit,fitness,fj,flickr,flights,flir,florist,flowers,fly,fm,fo,foo,food,football,ford,forex,forsale,forum,foundation,fox,fr,free,fresenius,frl,frogans,frontier,ftr,fujitsu,fun,fund,furniture,futbol,fyi,ga,gal,gallery,gallo,gallup,game,games,gap,garden,gay,gb,gbiz,gd,gdn,ge,gea,gent,genting,george,gf,gg,ggee,gh,gi,gift,gifts,gives,giving,gl,glass,gle,global,globo,gm,gmail,gmbh,gmo,gmx,gn,godaddy,gold,goldpoint,golf,goodyear,goog,google,gop,got,gov,gp,gq,gr,grainger,graphics,gratis,green,gripe,grocery,group,gs,gt,gu,gucci,guge,guide,guitars,guru,gw,gy,hair,hamburg,hangout,haus,hbo,hdfc,hdfcbank,health,healthcare,help,helsinki,here,hermes,hiphop,hisamitsu,hitachi,hiv,hk,hkt,hm,hn,hockey,holdings,holiday,homedepot,homegoods,homes,homesense,honda,horse,hospital,host,hosting,hot,hotel,hotels,hotmail,house,how,hr,hsbc,ht,hu,hughes,hyatt,hyundai,ibm,icbc,ice,icu,id,ie,ieee,ifm,ikano,il,im,imamat,imdb,immo,immobilien,in,inc,industries,infiniti,info,ing,ink,institute,insurance,insure,int,international,intuit,investments,io,ipiranga,iq,ir,irish,is,ismaili,ist,istanbul,it,itau,itv,jaguar,java,jcb,je,jeep,jetzt,jewelry,jio,jll,jmp,jnj,jo,jobs,joburg,jot,joy,jp,jpmorgan,jprs,juegos,kaufen,kddi,ke,kerryhotels,kerryproperties,kfh,kg,kh,ki,kia,kids,kim,kindle,kitchen,kiwi,km,kn,koeln,komatsu,kosher,kp,kpmg,kpn,kr,krd,kred,kuokgroup,kw,ky,kyoto,kz,la,lacaixa,lamborghini,lamer,land,landrover,lanxess,lasalle,lat,latino,latrobe,law,lawyer,lb,lc,lds,lease,leclerc,lefrak,legal,lego,lexus,lgbt,li,lidl,life,lifeinsurance,lifestyle,lighting,like,lilly,limited,limo,lincoln,link,live,living,lk,llc,llp,loan,loans,locker,locus,lol,london,lotte,lotto,love,lpl,lplfinancial,lr,ls,lt,ltd,ltda,lu,lundbeck,luxe,luxury,lv,ly,ma,madrid,maif,maison,makeup,man,management,mango,map,market,marketing,markets,marriott,marshalls,mattel,mba,mc,mckinsey,md,me,med,media,meet,melbourne,meme,memorial,men,menu,merck,merckmsd,mg,mh,miami,microsoft,mil,mini,mint,mit,mitsubishi,mk,ml,mlb,mls,mma,mn,mo,mobi,mobile,moda,moe,moi,mom,monash,money,monster,mormon,mortgage,moscow,moto,motorcycles,mov,movie,mp,mq,mr,ms,msd,mt,mtn,mtr,mu,museum,music,mv,mw,mx,my,mz,na,nab,nagoya,name,navy,nba,nc,ne,nec,net,netbank,netflix,network,neustar,new,news,next,nextdirect,nexus,nf,nfl,ng,ngo,nhk,ni,nico,nike,nikon,ninja,nissan,nissay,nl,no,nokia,norton,now,nowruz,nowtv,nr,nra,nrw,ntt,nu,nyc,nz,obi,observer,office,okinawa,olayan,olayangroup,ollo,om,omega,one,ong,onion,onl,online,ooo,open,oracle,orange,org,organic,origins,osaka,otsuka,ott,ovh,pa,page,panasonic,paris,pars,partners,parts,party,pay,pccw,pe,pet,pf,pfizer,ph,pharmacy,phd,philips,phone,photo,photography,photos,physio,pics,pictet,pictures,pid,pin,ping,pink,pioneer,pizza,pk,pl,place,play,playstation,plumbing,plus,pm,pn,pnc,pohl,poker,politie,porn,post,pr,praxi,press,prime,pro,prod,productions,prof,progressive,promo,properties,property,protection,pru,prudential,ps,pt,pub,pw,pwc,py,qa,qpon,quebec,quest,racing,radio,re,read,realestate,realtor,realty,recipes,red,redumbrella,rehab,reise,reisen,reit,reliance,ren,rent,rentals,repair,report,republican,rest,restaurant,review,reviews,rexroth,rich,richardli,ricoh,ril,rio,rip,ro,rocks,rodeo,rogers,room,rs,rsvp,ru,rugby,ruhr,run,rw,rwe,ryukyu,sa,saarland,safe,safety,sakura,sale,salon,samsclub,samsung,sandvik,sandvikcoromant,sanofi,sap,sarl,sas,save,saxo,sb,sbi,sbs,sc,scb,schaeffler,schmidt,scholarships,school,schule,schwarz,science,scot,sd,se,search,seat,secure,security,seek,select,sener,services,seven,sew,sex,sexy,sfr,sg,sh,shangrila,sharp,shell,shia,shiksha,shoes,shop,shopping,shouji,show,si,silk,sina,singles,site,sj,sk,ski,skin,sky,skype,sl,sling,sm,smart,smile,sn,sncf,so,soccer,social,softbank,software,sohu,solar,solutions,song,sony,soy,spa,space,sport,spot,sr,srl,ss,st,stada,staples,star,statebank,statefarm,stc,stcgroup,stockholm,storage,store,stream,studio,study,style,su,sucks,supplies,supply,support,surf,surgery,suzuki,sv,swatch,swiss,sx,sy,sydney,systems,sz,tab,taipei,talk,taobao,target,tatamotors,tatar,tattoo,tax,taxi,tc,tci,td,tdk,team,tech,technology,tel,temasek,tennis,teva,tf,tg,th,thd,theater,theatre,tiaa,tickets,tienda,tips,tires,tirol,tj,tjmaxx,tjx,tk,tkmaxx,tl,tm,tmall,tn,to,today,tokyo,tools,top,toray,toshiba,total,tours,town,toyota,toys,tr,trade,trading,training,travel,travelers,travelersinsurance,trust,trv,tt,tube,tui,tunes,tushu,tv,tvs,tw,tz,ua,ubank,ubs,ug,uk,unicom,university,uno,uol,ups,us,uy,uz,va,vacations,vana,vanguard,vc,ve,vegas,ventures,verisign,versicherung,vet,vg,vi,viajes,video,vig,viking,villas,vin,vip,virgin,visa,vision,viva,vivo,vlaanderen,vn,vodka,volvo,vote,voting,voto,voyage,vu,wales,walmart,walter,wang,wanggou,watch,watches,weather,weatherchannel,web,webcam,weber,website,wed,wedding,weibo,weir,wf,whoswho,wien,wiki,williamhill,win,windows,wine,winners,wme,woodside,work,works,world,wow,ws,wtc,wtf,xbox,xerox,xihuan,xin,xxx,xyz,yachts,yahoo,yamaxun,yandex,ye,yodobashi,yoga,yokohama,you,youtube,yt,yun,za,zappos,zara,zero,zip,zm,zone,zuerich,zw".split(","));
+
+// Platform and distribution vendor ownership mapping (prevents app store links like apps.apple.com from being attached to unrelated programs)
+const PLATFORM_VENDOR_MAP = {
+  "apple.com": ["apple"],
+  "google.com": ["google"],
+  "microsoft.com": ["microsoft", "bing", "azure"],
+  "mozilla.org": ["mozilla", "firefox"],
+  "github.com": ["github"],
+  "gitlab.com": ["gitlab"],
+  "atlassian.com": ["atlassian", "jira", "trello", "confluence"],
+  "npmjs.com": ["npm", "github"],
+  "facebook.com": ["facebook", "meta"],
+  "instagram.com": ["instagram", "meta"],
+  "twitter.com": ["twitter", "x.com"],
+  "x.com": ["twitter", "x.com"],
+  "linkedin.com": ["linkedin"],
+  "hackerone.com": ["hackerone"],
+  "bugcrowd.com": ["bugcrowd"],
+  "intigriti.com": ["intigriti"],
+  "yeswehack.com": ["yeswehack"]
+};
+
+function isAllowedVendorDomain(rootDomain, progName) {
+  const allowedVendors = PLATFORM_VENDOR_MAP[rootDomain];
+  if (!allowedVendors) return true;
+  if (!progName) return false;
+  const lowerProg = String(progName).toLowerCase();
+  return allowedVendors.some(v => lowerProg.includes(v));
+}
 
 function getRootDomainAndOrg(hostOrWildcard) {
   if (!hostOrWildcard) return null;
@@ -197,26 +228,49 @@ function formatOrgName(raw) {
   return raw.charAt(0).toUpperCase() + raw.slice(1);
 }
 
-function cleanDomain(raw) {
+function cleanDomain(raw, progName = "") {
   if (!raw || typeof raw !== "string") return null;
   let s = raw.trim();
   s = s.replace(/\[.*?\]\((.*?)\)/g, "$1");
   s = s.replace(/\s*\(.*?\)\s*/g, "").trim();
+  // Reject strings containing whitespace (descriptions, SDK names, command line tools)
+  if (/\s/.test(s)) return null;
+
   s = s.replace(/^[a-z]+:\/\//i, "");
-  s = s.split("/")[0].split("?")[0].split("#")[0];
-  s = s.split(":")[0];
+  s = s.split("/")[0].split("?")[0].split("#")[0].split(":")[0];
+  if (!s || s.includes("@")) return null;
+
   const isWildcard = s.startsWith("*.") || s.startsWith("*");
   s = s.replace(/^\*\.?/, "").replace(/\*+/g, "").toLowerCase().trim();
+
+  // Reject pure numeric IP fragments or CIDRs
+  if (/^[\d.]+$/.test(s)) return null;
   if (!s.includes(".") || s.endsWith(".") || s.startsWith(".")) return null;
+
+  // Reject invalid label characters
+  const parts = s.split(".");
+  if (parts.length < 2) return null;
+  for (const part of parts) {
+    if (!part || part.length > 63) return null;
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i.test(part)) return null;
+  }
+
+  // Validate that the TLD is an authentic public top-level domain
+  const tld = parts[parts.length - 1];
+  if (!VALID_TLDS.has(tld)) return null;
+
   if (MULTI_PART_TLDS.has(s)) return null;
 
-  // Extract root/apex domain only (normalize subdomains to parent domain)
+  // Extract root/apex domain only (normalize subdomains to parent apex domain)
   const parsed = getRootDomainAndOrg(s);
   if (!parsed || !parsed.root) return null;
   const root = parsed.root.toLowerCase().trim();
 
   // False positive defense: Never allow bare shared multi-tenant hosts as program domains
   if (SHARED_INFRASTRUCTURE_ROOTS.has(root)) return null;
+
+  // Prevent third-party app stores / vendor platforms from matching unrelated programs
+  if (!isAllowedVendorDomain(root, progName)) return null;
 
   return isWildcard ? `*.${root}` : root;
 }
@@ -397,15 +451,12 @@ async function fetchDiscloseIO() {
       const hasHallOfFame = Boolean(p.hall_of_fame);
       const hasSecurityTxt = Boolean(p.securitytxt_url);
       const domains = [];
-      if (normUrl) {
+      const progName = p.program_name || "";
+      if (normUrl && plat === "Self-Hosted") {
         try {
           const host = new URL(normUrl).hostname;
-          const c = cleanDomain(host);
+          const c = cleanDomain(host, progName);
           if (c && !domains.includes(c)) domains.push(c);
-          const rootObj = getRootDomainAndOrg(host);
-          if (rootObj && rootObj.root && !domains.includes(rootObj.root)) {
-            domains.push(rootObj.root);
-          }
         } catch (_) {}
       }
 
@@ -454,16 +505,19 @@ async function fetchHackerOne() {
     return list.map((p) => {
       const handle = p.handle || "";
       const normUrl = normalizeUrl(p.url || (handle ? `https://hackerone.com/${handle}` : ""));
+      const progName = p.name || handle;
       const domains = [];
       if (p.targets && Array.isArray(p.targets.in_scope)) {
+        const invalidH1Types = new Set([
+          "APPLE_STORE_APP_ID", "GOOGLE_PLAY_APP_ID", "OTHER_APK", "OTHER_IPA",
+          "TESTFLIGHT", "WINDOWS_APP_STORE_APP_ID", "DOWNLOADABLE_EXECUTABLES",
+          "CIDR", "IP_ADDRESS", "HARDWARE", "SMART_CONTRACT", "AI_MODEL", "SOURCE_CODE"
+        ]);
         for (const t of p.targets.in_scope) {
-          const c = cleanDomain(t.asset_identifier);
+          if (t.asset_type && invalidH1Types.has(t.asset_type)) continue;
+          const c = cleanDomain(t.asset_identifier, progName);
           if (c && !domains.includes(c)) {
             domains.push(c);
-            const rootObj = getRootDomainAndOrg(c);
-            if (rootObj && rootObj.root && !domains.includes(rootObj.root)) {
-              domains.push(rootObj.root);
-            }
           }
         }
       }
@@ -514,16 +568,13 @@ async function fetchProjectDiscovery() {
       const isPrivate = (p.name || "").toLowerCase().includes("private") || normUrl.toLowerCase().includes("private");
       const hasBounty = Boolean(p.bounty);
       const hasSwag = Boolean(p.swag);
+      const progName = p.name || "";
       const domains = [];
       if (Array.isArray(p.domains)) {
         for (const d of p.domains) {
-          const c = cleanDomain(d);
+          const c = cleanDomain(d, progName);
           if (c && !domains.includes(c)) {
             domains.push(c);
-            const rootObj = getRootDomainAndOrg(c);
-            if (rootObj && rootObj.root && !domains.includes(rootObj.root)) {
-              domains.push(rootObj.root);
-            }
           }
         }
       }
@@ -565,17 +616,16 @@ async function fetchIntigriti() {
 
     return list.map((p) => {
       const normUrl = normalizeUrl(p.url);
+      const progName = p.name || "";
       const domains = [];
       if (p.targets && Array.isArray(p.targets.in_scope)) {
+        const invalidIntiTypes = new Set(["ios", "android", "device", "iprange"]);
         for (const t of p.targets.in_scope) {
+          if (t.type && invalidIntiTypes.has(String(t.type).toLowerCase())) continue;
           if (t.endpoint && t.endpoint !== "all") {
-            const c = cleanDomain(t.endpoint);
+            const c = cleanDomain(t.endpoint, progName);
             if (c && !domains.includes(c)) {
               domains.push(c);
-              const rootObj = getRootDomainAndOrg(c);
-              if (rootObj && rootObj.root && !domains.includes(rootObj.root)) {
-                domains.push(rootObj.root);
-              }
             }
           }
         }
@@ -621,16 +671,17 @@ async function fetchBugcrowd() {
 
     return list.map((p) => {
       const normUrl = normalizeUrl(p.url);
+      const progName = p.name || "";
       const domains = [];
       if (p.targets && Array.isArray(p.targets.in_scope)) {
+        const invalidBcTypes = new Set(["ios", "android", "hardware", "network", "ip_address", "iot"]);
         for (const t of p.targets.in_scope) {
-          const c = cleanDomain(t.target) || cleanDomain(t.uri);
+          if (t.type && invalidBcTypes.has(String(t.type).toLowerCase())) continue;
+          if (t.category && invalidBcTypes.has(String(t.category).toLowerCase())) continue;
+          const target = t.target || t.uri || "";
+          const c = cleanDomain(target, progName);
           if (c && !domains.includes(c)) {
             domains.push(c);
-            const rootObj = getRootDomainAndOrg(c);
-            if (rootObj && rootObj.root && !domains.includes(rootObj.root)) {
-              domains.push(rootObj.root);
-            }
           }
         }
       }
@@ -674,16 +725,15 @@ async function fetchYesWeHack() {
 
     return list.map((p) => {
       const normUrl = normalizeUrl(p.url || `https://yeswehack.com/programs/${p.id}`);
+      const progName = p.name || "";
       const domains = [];
       if (p.targets && Array.isArray(p.targets.in_scope)) {
+        const invalidYwhTypes = new Set(["mobile-application-ios", "mobile-application-android", "mobile-application", "challenge"]);
         for (const t of p.targets.in_scope) {
-          const c = cleanDomain(t.target);
+          if (t.type && invalidYwhTypes.has(String(t.type).toLowerCase())) continue;
+          const c = cleanDomain(t.target, progName);
           if (c && !domains.includes(c)) {
             domains.push(c);
-            const rootObj = getRootDomainAndOrg(c);
-            if (rootObj && rootObj.root && !domains.includes(rootObj.root)) {
-              domains.push(rootObj.root);
-            }
           }
         }
       }
@@ -813,7 +863,7 @@ async function fetchAllFeeds() {
       if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
 
       const matched = domainIndex.get(parsed.root);
-      if (matched) {
+      if (matched && isAllowedVendorDomain(parsed.root, matched.name)) {
         const wildcardRoot = `*.${parsed.root}`;
         if (!matched.domains.includes(wildcardRoot)) matched.domains.push(wildcardRoot);
         matched.isWildcard = true;
@@ -830,7 +880,7 @@ async function fetchAllFeeds() {
       if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
 
       const matched = domainIndex.get(parsed.root);
-      if (matched) {
+      if (matched && isAllowedVendorDomain(parsed.root, matched.name)) {
         if (!matched.domains.includes(parsed.root)) {
           matched.domains.push(parsed.root);
         }
@@ -868,7 +918,7 @@ async function fetchAllFeeds() {
     if (Array.isArray(prog.domains)) {
       const rootSet = new Set();
       for (const d of prog.domains) {
-        const c = cleanDomain(d);
+        const c = cleanDomain(d, prog.name);
         if (c) rootSet.add(c);
       }
       prog.domains = Array.from(rootSet);
@@ -892,8 +942,13 @@ if (typeof module !== "undefined" && module.exports) {
     detectPlatform,
     normalizeUrl,
     detectCountry,
+    cleanDomain,
+    getRootDomainAndOrg,
+    isAllowedVendorDomain,
     TLD_COUNTRY_MAP,
     SHARED_INFRASTRUCTURE_ROOTS,
+    VALID_TLDS,
+    PLATFORM_VENDOR_MAP,
     fetchLiveFeed,
     getFavicon,
     fetchAllFeeds

@@ -172,10 +172,9 @@ if (typeof SHARED_INFRASTRUCTURE_ROOTS === "undefined") {
     "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
     "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
     "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
-    "github.com", "gitlab.com", "medium.com", "notion.site", "notion.so", "gitbook.io",
+    "medium.com", "notion.site", "notion.so", "gitbook.io",
     "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
-    "google.com", "docs.google.com", "twitter.com", "x.com", "linkedin.com", "facebook.com",
-    "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
+    "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
   ]);
 }
 
