@@ -214,6 +214,7 @@ function checkCategory(p, cat) {
 }
 
 function matchesFilter(p) {
+  if (!p || p.platform === "Target Asset" || p.isTargetAsset) return false;
   if (state.activeCountry !== "all") {
     const pCode = (p.country && p.country.code) || "GL";
     if (state.activeCountry === "GL") {
@@ -295,7 +296,7 @@ function matchDomainAgainstPrograms(host, programs) {
   if (SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost)) return null;
 
   for (const prog of programs) {
-    if (!prog) continue;
+    if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
 
     // Only match prog.url if self-hosted (avoid matching shared bounty platform domains & doc hosts)
     if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
@@ -1230,7 +1231,7 @@ async function refreshState() {
   try {
     const res = await chrome.runtime.sendMessage({ type: "BOUNTYRADAR_GET_STATE" });
     if (res && res.ok) {
-      state.programs = res.programs || [];
+      state.programs = (res.programs || []).filter((p) => p && p.platform !== "Target Asset" && !p.isTargetAsset);
       state.bookmarks = res.bookmarks || [];
       state.notes = res.notes || {};
       state.updateInfo = res.updateInfo || null;

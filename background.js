@@ -188,7 +188,7 @@ function matchDomainAgainstPrograms(host, programs) {
   if (SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost)) return null;
 
   for (const prog of programs) {
-    if (!prog) continue;
+    if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
 
     // Check program URL hostname ONLY if self-hosted (avoid matching shared platforms & documentation hosts)
     if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
