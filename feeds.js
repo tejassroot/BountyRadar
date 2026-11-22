@@ -10,6 +10,16 @@ if (typeof require !== "undefined") {
     if (dns && dns.setDefaultResultOrder) {
       dns.setDefaultResultOrder("ipv4first");
     }
+    const { Agent, setGlobalDispatcher } = require("undici");
+    setGlobalDispatcher(new Agent({
+      connect: {
+        lookup: (hostname, options, callback) => {
+          dns.lookup(hostname, { ...options, family: 4 }, (err, address, family) => {
+            callback(err, address, family);
+          });
+        }
+      }
+    }));
   } catch (_) {}
 }
 
@@ -266,16 +276,102 @@ const FEED_SOURCES = {
   domains: "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/master/data/domains.txt"
 };
 
-async function fetchLiveFeed(url) {
+const LOCAL_FEED_DIRS = [
+  "/tmp/bounty-data/data",
+  "/tmp/bounty-data/diodb",
+  "/tmp/bounty-data/projectdiscovery/dist",
+  "/tmp/bounty-targets-data/data"
+];
+
+function ensureLocalFeedCache() {
+  if (typeof require === "undefined") return;
+  try {
+    const fs = require("fs");
+    const { execSync } = require("child_process");
+    if (!fs.existsSync("/tmp/bounty-data/data/hackerone_data.json")) {
+      execSync("git clone --depth 1 https://github.com/arkadiyt/bounty-targets-data.git /tmp/bounty-data", {
+        stdio: "ignore",
+        timeout: 25000
+      });
+    }
+    if (!fs.existsSync("/tmp/bounty-data/diodb/program-list.json")) {
+      execSync("git clone --depth 1 https://github.com/disclose/diodb.git /tmp/bounty-data/diodb", {
+        stdio: "ignore",
+        timeout: 25000
+      });
+    }
+    if (!fs.existsSync("/tmp/bounty-data/projectdiscovery/dist/data.json")) {
+      execSync("git clone --depth 1 https://github.com/projectdiscovery/public-bugbounty-programs.git /tmp/bounty-data/projectdiscovery", {
+        stdio: "ignore",
+        timeout: 25000
+      });
+    }
+  } catch (_) {}
+}
+
+async function fetchLiveFeedText(filename, url, timeoutMs = 25000) {
+  if (typeof require !== "undefined" && filename) {
+    try {
+      const fs = require("fs");
+      const path = require("path");
+      for (const d of LOCAL_FEED_DIRS) {
+        const fullP = path.join(d, filename);
+        if (fs.existsSync(fullP)) {
+          return fs.readFileSync(fullP, "utf8");
+        }
+      }
+    } catch (_) {}
+  }
+
   const dynamicUrl = `${url}?_cb=${Date.now()}`;
-  return fetch(dynamicUrl, { cache: "no-cache" });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(dynamicUrl, {
+      signal: controller.signal,
+      cache: "no-cache",
+      headers: { "User-Agent": "BountyRadar-Pro/2.0" }
+    });
+    clearTimeout(timer);
+    if (!res.ok) return "";
+    return await res.text();
+  } catch (_) {
+    clearTimeout(timer);
+    return "";
+  }
+}
+
+async function fetchLiveFeedJson(filename, url, timeoutMs = 25000) {
+  const text = await fetchLiveFeedText(filename, url, timeoutMs);
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchLiveFeed(url, timeoutMs = 25000) {
+  const dynamicUrl = `${url}?_cb=${Date.now()}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(dynamicUrl, {
+      signal: controller.signal,
+      cache: "no-cache",
+      headers: { "User-Agent": "BountyRadar-Pro/2.0" }
+    });
+    clearTimeout(timer);
+    return res;
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
 }
 
 async function fetchDiscloseIO() {
   try {
-    const res = await fetchLiveFeed(FEED_SOURCES.diodb);
-    if (!res.ok) return [];
-    const list = await res.json();
+    const list = await fetchLiveFeedJson("program-list.json", FEED_SOURCES.diodb);
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
@@ -347,9 +443,7 @@ async function fetchDiscloseIO() {
 
 async function fetchHackerOne() {
   try {
-    const res = await fetchLiveFeed(FEED_SOURCES.hackerone);
-    if (!res.ok) return [];
-    const list = await res.json();
+    const list = await fetchLiveFeedJson("hackerone_data.json", FEED_SOURCES.hackerone);
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
@@ -406,10 +500,8 @@ async function fetchHackerOne() {
 
 async function fetchProjectDiscovery() {
   try {
-    const res = await fetchLiveFeed(FEED_SOURCES.projectdiscovery);
-    if (!res.ok) return [];
-    const json = await res.json();
-    const list = Array.isArray(json.programs) ? json.programs : [];
+    const json = await fetchLiveFeedJson("data.json", FEED_SOURCES.projectdiscovery);
+    const list = Array.isArray(json && json.programs) ? json.programs : [];
 
     return list.map((p) => {
       const normUrl = normalizeUrl(p.url);
@@ -463,9 +555,7 @@ async function fetchProjectDiscovery() {
 
 async function fetchIntigriti() {
   try {
-    const res = await fetchLiveFeed(FEED_SOURCES.intigriti);
-    if (!res.ok) return [];
-    const list = await res.json();
+    const list = await fetchLiveFeedJson("intigriti_data.json", FEED_SOURCES.intigriti);
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
@@ -521,9 +611,7 @@ async function fetchIntigriti() {
 
 async function fetchBugcrowd() {
   try {
-    const res = await fetchLiveFeed(FEED_SOURCES.bugcrowd);
-    if (!res.ok) return [];
-    const list = await res.json();
+    const list = await fetchLiveFeedJson("bugcrowd_data.json", FEED_SOURCES.bugcrowd);
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
@@ -576,9 +664,7 @@ async function fetchBugcrowd() {
 
 async function fetchYesWeHack() {
   try {
-    const res = await fetchLiveFeed(FEED_SOURCES.yeswehack);
-    if (!res.ok) return [];
-    const list = await res.json();
+    const list = await fetchLiveFeedJson("yeswehack_data.json", FEED_SOURCES.yeswehack);
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
@@ -631,6 +717,7 @@ async function fetchYesWeHack() {
 }
 
 async function fetchAllFeeds() {
+  ensureLocalFeedCache();
   const results = await Promise.allSettled([
     fetchDiscloseIO(),
     fetchProjectDiscovery(),
@@ -638,8 +725,8 @@ async function fetchAllFeeds() {
     fetchIntigriti(),
     fetchBugcrowd(),
     fetchYesWeHack(),
-    fetchLiveFeed(FEED_SOURCES.wildcards).then(r => r.ok ? r.text() : ""),
-    fetchLiveFeed(FEED_SOURCES.domains).then(r => r.ok ? r.text() : "")
+    fetchLiveFeedText("wildcards.txt", FEED_SOURCES.wildcards),
+    fetchLiveFeedText("domains.txt", FEED_SOURCES.domains)
   ]);
 
   const map = new Map();
@@ -725,37 +812,6 @@ async function fetchAllFeeds() {
       if (matched) {
         if (!matched.domains.includes(w)) matched.domains.push(w);
         matched.isWildcard = true;
-      } else {
-        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
-        const orgName = formatOrgName(parsed.rawName);
-        if (!orgName) continue;
-        const progKey = `https://${parsed.root}`;
-        if (!map.has(progKey)) {
-          const country = detectCountry(progKey, [w]);
-          const newProg = {
-            id: progKey,
-            name: orgName,
-            url: progKey,
-            platform: "Target Asset",
-            isSelfHosted: false,
-            hasBounty: false,
-            hasSwag: false,
-            isPrivate: false,
-            isWildcard: true,
-            isTargetAsset: true,
-            country,
-            tags: [country.code.toLowerCase(), country.name.toLowerCase(), "vdp", "wildcard", parsed.rawName],
-            maxReward: "Asset Scope",
-            domains: [w],
-            favicon: getFavicon(progKey)
-          };
-          map.set(progKey, newProg);
-          domainIndex.set(parsed.root, newProg);
-        } else {
-          const ep = map.get(progKey);
-          if (!ep.domains.includes(w)) ep.domains.push(w);
-          ep.isWildcard = true;
-        }
       }
     }
   }
@@ -774,36 +830,6 @@ async function fetchAllFeeds() {
         if (matched.domains.length < 50 && !matched.domains.includes(clean)) {
           matched.domains.push(clean);
         }
-      } else {
-        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
-        const orgName = formatOrgName(parsed.rawName);
-        if (!orgName) continue;
-        const progKey = `https://${parsed.root}`;
-        if (!map.has(progKey)) {
-          const country = detectCountry(progKey, [clean]);
-          const newProg = {
-            id: progKey,
-            name: orgName,
-            url: progKey,
-            platform: "Target Asset",
-            isSelfHosted: false,
-            hasBounty: false,
-            hasSwag: false,
-            isPrivate: false,
-            isWildcard: false,
-            isTargetAsset: true,
-            country,
-            tags: [country.code.toLowerCase(), country.name.toLowerCase(), "vdp", parsed.rawName],
-            maxReward: "Asset Scope",
-            domains: [clean],
-            favicon: getFavicon(progKey)
-          };
-          map.set(progKey, newProg);
-          domainIndex.set(parsed.root, newProg);
-        } else {
-          const ep = map.get(progKey);
-          if (ep.domains.length < 50 && !ep.domains.includes(clean)) ep.domains.push(clean);
-        }
       }
     }
   }
@@ -816,6 +842,8 @@ async function fetchAllFeeds() {
   ]);
 
   for (const prog of map.values()) {
+    // Defense: Disallow any Target Asset fake programs
+    if (prog.isTargetAsset || prog.platform === "Target Asset") continue;
     const n = (prog.name || "").toLowerCase().trim();
     const u = (prog.url || "").toLowerCase().trim();
 

@@ -120,6 +120,7 @@ async function scrapeCycle() {
     const escalatedPrograms = [];
 
     for (const prog of programs) {
+      if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
       const id = String(prog.id || prog.url).toLowerCase();
       const existing = knownMap.get(id);
       const progDomains = Array.isArray(prog.domains) ? prog.domains : [];

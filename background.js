@@ -730,6 +730,7 @@ async function syncFeeds(isPeriodic = false) {
     }
 
     for (const item of fetched) {
+      if (!item || item.platform === "Target Asset" || item.isTargetAsset) continue;
       const key = item.id.toLowerCase();
       const existing = currentMap.get(key);
 
