@@ -105,7 +105,9 @@ cd BountyRadar; npx web-ext run
 | **⭐ Bookmarks & 📝 Notes** | Star favorite programs and write private confidential recon notes directly onto target cards. |
 | **⚡ Zero-Click Sync** | Automatically pulls fresh data on startup; no manual sync clicking needed. |
 | **🎯 Wildcard Radar** | Isolate 1,800+ wildcard domain programs (`*.example.com`) for massive subdomain expansion. |
-| **🌍 Country & TLD Radar** | Filter across 20+ national and sovereign domains (`.gov`, `.de`, `.uk`, `.nl`, `.in`, `.ch`, `.au`, `.ca`, `.fr`, etc.). |
+| **🌐 Global Multi-Platform Feed** | Live ingestion across 18+ platforms including **HackerOne**, **Bugcrowd**, **Intigriti**, **YesWeHack**, **Immunefi**, **HackenProof**, **Cantina**, **Standoff365**, **Federacy**, and **Self-Hosted**. |
+| **🎁 Swag & 🏆 Hall of Fame** | Dedicated filter tabs, chips, and badges for Swag rewards and clickable Hall of Fame recognition pages (`swag`, `hof` search operators). |
+| **🌍 All World & Gov Domains** | Coverage across 230+ country TLDs/SLDs and global `.gov` directories with an All-Countries dropdown and `country:` / `tld:` search operators. |
 | **♾️ Unlimited Live Ingestion** | Ingests 13,750+ programs and 39,600+ targets dynamically with cache-busting live diffs. |
 | **📊 5-Card Bento Grid** | Real-time counts for **Programs**, **🎯 Targets**, **🔥 Fresh**, **🌐 Self-Hosted**, and **🔒 Private**. |
 | **📋 1-Click Scope Copy** | Click **"Copy Scope"** on any program to copy all target domains formatted for recon CLI tools. |

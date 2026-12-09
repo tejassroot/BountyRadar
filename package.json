@@ -1,13 +1,13 @@
 {
   "name": "bountyradar",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Autonomous 24/7 Bug Bounty & VDP Discovery Radar Browser Extension",
   "private": true,
   "main": "background.js",
   "scripts": {
     "scrap:247": "node daemon.js",
     "scrap:once": "node daemon.js --once",
-    "package": "mkdir -p dist && zip -r dist/bountyradar-latest.zip ./* -x 'dist/*' '.git/*' 'logs/*' 'node_modules/*'"
+    "package": "mkdir -p dist && rm -f dist/bountyradar-latest.zip && zip -r dist/bountyradar-latest.zip manifest.json background.js feeds.js popup.html popup.js popup.css icons LICENSE README.md version.json updates.json"
   },
   "keywords": [
     "bugbounty",

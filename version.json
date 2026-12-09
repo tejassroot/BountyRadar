@@ -1,11 +1,14 @@
 {
-  "version": "1.4.0",
-  "name": "BountyRadar v1.4.0",
-  "releaseDate": "2026-09-27",
+  "version": "1.5.0",
+  "name": "BountyRadar v1.5.0",
+  "releaseDate": "2026-12-09",
   "minBrowserVersion": "109.0",
   "downloadUrl": "https://github.com/tejassroot/BountyRadar/releases/latest",
   "zipUrl": "https://raw.githubusercontent.com/tejassroot/BountyRadar/main/dist/bountyradar-latest.zip",
   "changelog": [
+    "Multi-Platform Expansion: Live ingestion across Immunefi, Intigriti, YesWeHack, HackenProof, Cantina, Standoff365, Federacy, OpenBugBounty, BugBounty.ch, and more alongside HackerOne & Bugcrowd",
+    "All World & Country Domains Radar: 230+ country ccTLDs/SLDs, global SafeHarbour & HackYourGov directories, plus a dynamic All-Countries filter dropdown",
+    "Swag & Hall of Fame Support: Dedicated Swag and Hall of Fame filter tabs, quick chips, badges with clickable HoF URLs, and country:/tld:/swag/hof search operators",
     "RFC 9116 security.txt Passive Sniffer: Autonomously detects hidden & unlisted VDPs on any domain you browse (/.well-known/security.txt)",
     "Direct Security Contacts & PGP Keys: Displays clickable email/web reporting contacts, OpenPGP keys, Hall of Fame, and expiration validation",
     "1-Click Target Bookmarking: Save unlisted VDP domains into BountyRadar's permanent bookmark system and export to Burp/Nuclei",
