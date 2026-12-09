@@ -1,6 +1,6 @@
 {
   "name": "bountyradar",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Autonomous 24/7 Bug Bounty & VDP Discovery Radar Browser Extension",
   "private": true,
   "main": "background.js",

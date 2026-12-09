@@ -1,11 +1,12 @@
 {
-  "version": "1.5.0",
-  "name": "BountyRadar v1.5.0",
+  "version": "1.5.1",
+  "name": "BountyRadar v1.5.1",
   "releaseDate": "2026-12-09",
   "minBrowserVersion": "109.0",
   "downloadUrl": "https://github.com/tejassroot/BountyRadar/releases/latest",
   "zipUrl": "https://raw.githubusercontent.com/tejassroot/BountyRadar/main/dist/bountyradar-latest.zip",
   "changelog": [
+    "Firefox MV3 Compatibility: Added background.scripts alongside service_worker and resolved cross-script PLATFORM_HOSTS collision so temporary & signed installs work cleanly in Mozilla Firefox and Chromium",
     "Multi-Platform Expansion: Live ingestion across Immunefi, Intigriti, YesWeHack, HackenProof, Cantina, Standoff365, Federacy, OpenBugBounty, BugBounty.ch, and more alongside HackerOne & Bugcrowd",
     "All World & Country Domains Radar: 230+ country ccTLDs/SLDs, global SafeHarbour & HackYourGov directories, plus a dynamic All-Countries filter dropdown",
     "Swag & Hall of Fame Support: Dedicated Swag and Hall of Fame filter tabs, quick chips, badges with clickable HoF URLs, and country:/tld:/swag/hof search operators",

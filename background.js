@@ -156,10 +156,17 @@ async function checkExtensionUpdate() {
   }
 }
 
-const PLATFORM_HOSTS = new Set([
-  "hackerone.com", "bugcrowd.com", "intigriti.com", "yeswehack.com",
-  "hackenproof.com", "bugbounty.ch", "openbugbounty.org", "federacy.com"
-]);
+// Inherits PLATFORM_HOSTS from feeds.js (loaded via importScripts / background.scripts)
+if (typeof PLATFORM_HOSTS === "undefined") {
+  globalThis.PLATFORM_HOSTS = new Set([
+    "hackerone.com", "bugcrowd.com", "intigriti.com", "yeswehack.com",
+    "immunefi.com", "hackenproof.com", "cantina.xyz", "federacy.com",
+    "standoff365.com", "bugbounty.ch", "gobugfree.com", "bugbase.in",
+    "bugv.io", "openbugbounty.org", "zerocopter.com", "huntr.com", "huntr.dev",
+    "patchstack.com", "wordfence.com", "sherlock.xyz", "code4rena.com",
+    "whitehub.net", "cyberarmy.id", "bugrap.io"
+  ]);
+}
 
 // Inherits SHARED_INFRASTRUCTURE_ROOTS from feeds.js (loaded via importScripts)
 if (typeof SHARED_INFRASTRUCTURE_ROOTS === "undefined") {
