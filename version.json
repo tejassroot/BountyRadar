@@ -1,11 +1,12 @@
 {
-  "version": "1.5.1",
-  "name": "BountyRadar v1.5.1",
+  "version": "1.5.2",
+  "name": "BountyRadar v1.5.2",
   "releaseDate": "2026-12-09",
   "minBrowserVersion": "109.0",
   "downloadUrl": "https://github.com/tejassroot/BountyRadar/releases/latest",
   "zipUrl": "https://raw.githubusercontent.com/tejassroot/BountyRadar/main/dist/bountyradar-latest.zip",
   "changelog": [
+    "All-Domain Crawling & Classification: Complete 2026 IANA Root Zone (1,436 TLDs + .onion), UTF-8 IDN Punycode (xn--*) normalization, tenant SaaS subdomain preservation, plus #domain-type-select & domain:<type> search operators across .gov, .edu, .io/.ai/.dev, .xyz/.bank, ccTLDs, and IDNs",
     "Firefox MV3 Compatibility: Added background.scripts alongside service_worker and resolved cross-script PLATFORM_HOSTS collision so temporary & signed installs work cleanly in Mozilla Firefox and Chromium",
     "Multi-Platform Expansion: Live ingestion across Immunefi, Intigriti, YesWeHack, HackenProof, Cantina, Standoff365, Federacy, OpenBugBounty, BugBounty.ch, and more alongside HackerOne & Bugcrowd",
     "All World & Country Domains Radar: 230+ country ccTLDs/SLDs, global SafeHarbour & HackYourGov directories, plus a dynamic All-Countries filter dropdown",

@@ -21,6 +21,7 @@ const state = {
   isSyncing: false,
   activeFilter: "all",
   activeCountry: "all",
+  activeDomainType: "all",
   searchQuery: "",
   visibleLimit: 100
 };
@@ -38,6 +39,7 @@ const chipsBtns = document.querySelectorAll(".chip-btn");
 const countryChips = document.querySelectorAll(".country-chip");
 const platformSelect = document.getElementById("platform-select");
 const countrySelect = document.getElementById("country-select");
+const domainTypeSelect = document.getElementById("domain-type-select");
 const metricCards = document.querySelectorAll(".metric-card");
 const syncBtn = document.getElementById("sync-btn");
 const syncIcon = document.getElementById("sync-icon");
@@ -315,10 +317,63 @@ function populateDynamicSelects(programs) {
       });
     countrySelect.value = countryCounts.has(prevCountry) ? prevCountry : "all";
   }
+
+  if (domainTypeSelect) {
+    const dtLabels = {
+      gov: "🏛️ Gov (.gov/.mil)",
+      edu: "🎓 Edu (.edu/.ac)",
+      cctld: "🗺️ Country (ccTLD)",
+      tech: "⚡ Tech (.io/.ai/.dev)",
+      web3: "🪙 Web3 (.xyz/.bank)",
+      com: "🌐 .com",
+      org: "🤝 .org / .net",
+      saas: "☁️ SaaS Subdomains",
+      idn: "🔤 IDN (xn--*)",
+      wildcard: "🎯 Wildcard"
+    };
+    const dtCounts = {};
+    for (const p of list) {
+      if (Array.isArray(p.domainTypes)) {
+        for (const dt of p.domainTypes) dtCounts[dt] = (dtCounts[dt] || 0) + 1;
+      }
+    }
+    const prevDt = state.activeDomainType || "all";
+    domainTypeSelect.textContent = "";
+    const allDt = document.createElement("option");
+    allDt.value = "all";
+    allDt.textContent = "🌐 All Domains";
+    domainTypeSelect.appendChild(allDt);
+    for (const [dt, label] of Object.entries(dtLabels)) {
+      const opt = document.createElement("option");
+      opt.value = dt;
+      opt.textContent = dtCounts[dt] ? `${label} (${dtCounts[dt]})` : label;
+      domainTypeSelect.appendChild(opt);
+    }
+    domainTypeSelect.value = prevDt;
+  }
+}
+
+function matchesDomainType(p, dt) {
+  if (!dt || dt === "all") return true;
+  if (Array.isArray(p.domainTypes) && p.domainTypes.includes(dt)) return true;
+  if (Array.isArray(p.tags) && p.tags.includes(`domain-${dt}`)) return true;
+  const doms = Array.isArray(p.domains) ? p.domains : [];
+  if (dt === "gov") return Boolean(p.isGov || doms.some((d) => /\.(gov|mil|int)(\.[a-z]{2})?$/i.test(d)));
+  if (dt === "edu") return doms.some((d) => /\.(edu|ac\.[a-z]{2}|edu\.[a-z]{2})$/i.test(d));
+  if (dt === "tech") return doms.some((d) => /\.(io|ai|dev|app|cloud|tech|sh|gg|so)$/i.test(d));
+  if (dt === "web3") return doms.some((d) => /\.(xyz|eth|crypto|finance|exchange|money|bank|fi|onion)$/i.test(d));
+  if (dt === "com") return doms.some((d) => /\.com$/i.test(d));
+  if (dt === "org") return doms.some((d) => /\.(org|net|info|biz)$/i.test(d));
+  if (dt === "idn") return doms.some((d) => /(^|\.)xn--/i.test(d));
+  if (dt === "wildcard") return Boolean(p.isWildcard || doms.some((d) => d.startsWith("*.")));
+  return false;
 }
 
 function matchesFilter(p) {
   if (!p || p.platform === "Target Asset" || p.isTargetAsset) return false;
+  if (state.activeDomainType && state.activeDomainType !== "all") {
+    if (!matchesDomainType(p, state.activeDomainType)) return false;
+  }
   if (state.activeCountry !== "all") {
     const pCode = (p.country && p.country.code) || "GL";
     if (state.activeCountry === "GOV") {
@@ -328,6 +383,8 @@ function matchesFilter(p) {
         (Array.isArray(p.domains) && p.domains.some((d) => /\.(gov|mil)(\.[a-z]{2,3})?$/i.test(d)))
       );
       if (!isGovProg) return false;
+    } else if (state.activeCountry === "EDU") {
+      if (!(pCode === "EDU" || matchesDomainType(p, "edu"))) return false;
     } else if (state.activeCountry === "GL") {
       if (pCode !== "GL") return false;
     } else if (pCode !== state.activeCountry) {
@@ -389,6 +446,10 @@ function matchesSearch(p, query) {
     if (term.startsWith("tld:")) {
       const wantTld = term.slice(4).replace(/^\./, "");
       return !wantTld || (Array.isArray(p.domains) && p.domains.some((d) => d.toLowerCase().endsWith(`.${wantTld}`)));
+    }
+    if (term.startsWith("domain:")) {
+      const dt = term.slice(7).trim();
+      return !dt || matchesDomainType(p, dt);
     }
     if (term.startsWith("platform:")) {
       const plat = term.slice(9);
@@ -1598,6 +1659,14 @@ if (countrySelect) {
     countryChips.forEach((c) => {
       c.classList.toggle("active", (c.getAttribute("data-country") || "all") === state.activeCountry);
     });
+    state.visibleLimit = 100;
+    renderList();
+  });
+}
+
+if (domainTypeSelect) {
+  domainTypeSelect.addEventListener("change", () => {
+    state.activeDomainType = domainTypeSelect.value || "all";
     state.visibleLimit = 100;
     renderList();
   });

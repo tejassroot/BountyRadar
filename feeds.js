@@ -294,6 +294,27 @@ for (const [iso, cname] of Object.entries(COUNTRY_NAMES)) {
   }
 }
 
+const IDN_COUNTRY_TLDS = {
+  "xn--p1ai": "RU", "xn--fiqs8s": "CN", "xn--fiqz9s": "CN", "xn--j6w193g": "HK",
+  "xn--kpry57d": "TW", "xn--kprw13d": "TW", "xn--3e0b707e": "KR", "xn--o3cw4h": "TH",
+  "xn--yfro4i67o": "SG", "xn--clchc0ea0b2g2a9gcd": "SG", "xn--mgbaam7a8h": "AE",
+  "xn--mgberp4a5d4ar": "SA", "xn--j1amh": "UA", "xn--e1a4c": "EU", "xn--qxa6a": "EU",
+  "xn--90ais": "BY", "xn--90a3ac": "RS", "xn--d1alf": "MK", "xn--node": "GE",
+  "xn--qxam": "GR", "xn--h2brj9c": "IN", "xn--2scrj9c": "IN", "xn--3hcrj9c": "IN",
+  "xn--45brj9c": "IN", "xn--fpcrj9c3d": "IN", "xn--gecrj9c": "IN", "xn--s9brj9c": "IN",
+  "xn--wgbl6a": "QA", "xn--mgb9awbf": "OM", "xn--pgbs0dh": "TN", "xn--mgba3a4f16a": "IR",
+  "xn--mgbai9azgqp6j": "PK", "xn--fzc2c9e2c": "LK", "xn--xkc2al3hye2a": "LK",
+  "xn--mgbc0a9azcg": "MA", "xn--lgbbat1ad8j": "DZ", "xn--wgbh1c": "EG",
+  "xn--mgbtx2b": "IQ", "xn--ygbi2ammx": "PS", "xn--mgbayh7gpa": "JO",
+  "xn--mgb2ddes": "YE", "xn--80ao21a": "KZ", "xn--mix891f": "MO",
+  "xn--y9a3aq": "AM", "xn--90ae": "BG", "xn--54b7fta0cc": "BD"
+};
+for (const [idnTld, iso] of Object.entries(IDN_COUNTRY_TLDS)) {
+  if (COUNTRY_NAMES[iso] && !TLD_COUNTRY_MAP[idnTld]) {
+    TLD_COUNTRY_MAP[idnTld] = { code: iso, flag: codeToFlag(iso), name: COUNTRY_NAMES[iso] };
+  }
+}
+
 function countryFromCode(isoCode) {
   if (!isoCode) return null;
   let upper = String(isoCode).trim().toUpperCase();
@@ -316,9 +337,11 @@ function isGovernmentDomain(url, domains = []) {
     if (
       host.endsWith(".gov") ||
       host.endsWith(".mil") ||
-      /\.(?:gov|gob|gouv|govt|go|bund|admin|gc)\.[a-z]{2}$/.test(host) ||
+      host.endsWith(".int") ||
+      /\.(?:gov|gob|gouv|govt|gub|go|gv|bund|admin|gc|mil)\.[a-z]{2}$/.test(host) ||
       host.endsWith(".public.lu") ||
       host.endsWith(".etat.lu") ||
+      host.endsWith(".overheid.nl") ||
       host.endsWith(".rijksoverheid.nl") ||
       host.endsWith(".bund.de") ||
       host.endsWith(".admin.ch") ||
@@ -331,25 +354,57 @@ function isGovernmentDomain(url, domains = []) {
   return false;
 }
 
+function isAcademicDomain(url, domains = []) {
+  const list = [url, ...(Array.isArray(domains) ? domains : [])];
+  for (const item of list) {
+    if (!item) continue;
+    let host = "";
+    try { host = new URL(item).hostname.toLowerCase(); } catch (_) { host = String(item).toLowerCase().replace(/^\*\.?/, "").split("/")[0]; }
+    if (!host) continue;
+    if (host.endsWith(".edu") || /\.(?:edu|ac|ed|k12|school|sch)\.[a-z]{2}$/.test(host)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const MULTI_PART_TLDS = new Set([
   "com.br", "co.uk", "com.au", "co.in", "co.jp", "com.mx", "co.kr", "co.za",
-  "com.cn", "net.cn", "org.cn", "com.tw", "com.sv", "com.hr", "com.do", "co.br",
-  "com.kw", "com.qa", "com.sa", "com.bh", "com.sg", "com.my", "com.ar", "com.co",
-  "com.pe", "com.pk", "com.ng", "com.eg", "com.tr", "com.pl", "com.ua", "com.ro",
-  "gov.uk", "gov.br", "gov.in", "gov.au", "edu.au", "ac.uk", "org.uk", "net.au",
-  "nhs.uk", "police.uk", "nic.in", "ac.in", "go.jp", "ac.jp", "or.jp", "ne.jp",
-  "go.kr", "gov.cn", "gov.tw", "gov.hk", "com.hk", "com.vn", "gov.vn", "gov.sg",
-  "gov.my", "go.id", "go.th", "gov.ph", "gov.pk", "gov.bd", "gov.np", "com.np",
-  "gov.lk", "gob.ar", "gob.cl", "gov.co", "gob.pe", "gob.mx", "gouv.fr", "gob.es",
-  "gov.it", "gov.pt", "gov.pl", "gov.ua", "gov.ru", "gov.tr", "co.il", "gov.il",
-  "ac.il", "gov.ae", "co.ae", "com.om", "gov.om", "gov.jo", "gov.za", "gov.ng",
-  "co.ke", "go.ke", "org.br", "gc.ca", "public.lu", "etat.lu", "bund.de", "admin.ch",
-  "co.nz", "com.nz", "org.nz", "govt.nz", "co.id", "com.ph", "co.th", "gov.qa"
+  "com.cn", "net.cn", "org.cn", "edu.cn", "ac.cn", "com.tw", "org.tw", "edu.tw", "net.tw",
+  "com.sv", "gob.sv", "com.hr", "com.do", "gob.do", "co.br", "net.br", "edu.br", "jus.br", "leg.br",
+  "com.kw", "gov.kw", "com.qa", "com.sa", "gov.sa", "com.bh", "gov.bh",
+  "com.sg", "edu.sg", "org.sg", "com.my", "edu.my", "org.my", "com.ar", "com.co",
+  "com.pe", "com.pk", "edu.pk", "com.ng", "com.eg", "com.tr", "org.tr", "edu.tr", "gen.tr", "bel.tr",
+  "com.pl", "com.ua", "com.ro", "com.es", "nom.es", "org.es", "edu.es",
+  "co.at", "or.at", "gv.at", "co.dk", "ac.za", "org.za", "net.za",
+  "gov.uk", "gov.br", "gov.in", "gov.au", "edu.au", "ac.uk", "org.uk", "net.au", "id.au", "asn.au",
+  "nhs.uk", "police.uk", "nic.in", "ac.in", "go.jp", "ac.jp", "or.jp", "ne.jp", "ed.jp", "lg.jp", "gr.jp",
+  "go.kr", "gov.cn", "gov.tw", "gov.hk", "com.hk", "org.hk", "edu.hk",
+  "com.vn", "gov.vn", "edu.vn", "gov.sg", "gov.my", "go.id", "ac.id", "or.id", "web.id", "my.id",
+  "go.th", "in.th", "ac.th", "or.th", "gov.ph", "edu.ph", "org.ph",
+  "gov.pk", "gov.bd", "edu.bd", "gov.np", "com.np", "edu.np", "org.np",
+  "gov.lk", "gob.ar", "gob.cl", "gov.co", "gob.pe", "gob.mx", "gouv.fr", "asso.fr", "gob.es",
+  "gov.it", "gov.pt", "com.pt", "org.pt", "edu.pt", "gov.pl", "gov.ua", "gov.ru", "org.ru", "ac.ru",
+  "gov.tr", "co.il", "gov.il", "ac.il", "org.il", "muni.il", "gov.ae", "co.ae",
+  "com.om", "gov.om", "gov.jo", "gov.za", "gov.ng", "co.ke", "go.ke", "or.ke", "ac.ke",
+  "org.br", "gc.ca", "public.lu", "etat.lu", "bund.de", "admin.ch",
+  "co.nz", "com.nz", "org.nz", "govt.nz", "ac.nz", "co.id", "com.ph", "co.th", "gov.qa",
+  "gub.uy", "com.uy", "edu.uy", "gob.bo", "com.bo", "gob.ec", "com.ec", "gob.ve", "com.ve",
+  "gob.gt", "com.gt", "go.cr", "ac.cr", "co.rs", "org.rs", "gov.rs", "ac.rs",
+  "gov.by", "com.by", "gov.kz", "com.kz", "gov.ge", "com.ge", "gov.az", "com.az", "co.uz", "gov.uz"
 ]);
 
 const MULTI_PART_PREFIXES = new Set([
-  "co", "com", "net", "org", "gov", "gob", "gouv", "govt", "edu", "ac", "biz", "info", "me",
-  "ltd", "plc", "ne", "or", "go", "asso", "nom", "web", "gen", "mil", "idv", "sch", "k12", "nic", "gc"
+  "co", "com", "net", "org", "gov", "gob", "gouv", "govt", "gub", "edu", "ac", "ed", "biz", "info", "me",
+  "ltd", "plc", "ne", "or", "go", "gv", "gr", "lg", "asso", "nom", "web", "gen", "bel", "jus", "leg",
+  "adv", "eng", "asn", "muni", "mil", "idv", "sch", "k12", "nic", "gc", "in"
+]);
+
+const TENANT_SAAS_ROOTS = new Set([
+  "github.io", "gitlab.io", "bitbucket.io", "pages.dev", "workers.dev",
+  "netlify.app", "vercel.app", "herokuapp.com", "herokussl.com", "firebaseapp.com",
+  "webflow.io", "gitbook.io", "notion.site", "myshopify.com", "statuspage.io",
+  "replit.app", "onrender.com", "fly.dev", "railway.app", "glitch.me"
 ]);
 
 const SHARED_INFRASTRUCTURE_ROOTS = new Set([
@@ -367,7 +422,7 @@ const SHARED_INFRASTRUCTURE_ROOTS = new Set([
   "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
 ]);
 
-const VALID_TLDS = new Set("aaa,aarp,abb,abbott,abbvie,abc,able,abogado,abudhabi,ac,academy,accenture,accountant,accountants,aco,actor,ad,ads,adult,ae,aeg,aero,aetna,af,afl,africa,ag,agakhan,agency,ai,aig,airbus,airforce,airtel,akdn,al,alibaba,alipay,allfinanz,allstate,ally,alsace,alstom,am,amazon,americanexpress,americanfamily,amex,amfam,amica,amsterdam,analytics,android,anquan,anz,ao,aol,apartments,app,apple,aq,aquarelle,ar,arab,aramco,archi,army,arpa,art,arte,as,asda,asia,associates,at,athleta,attorney,au,auction,audi,audible,audio,auspost,author,auto,autos,aw,aws,ax,axa,az,azure,ba,baby,baidu,banamex,band,bank,bar,barcelona,barclaycard,barclays,barefoot,bargains,baseball,basketball,bauhaus,bayern,bb,bbc,bbt,bbva,bcg,bcn,bd,be,beats,beauty,beer,berlin,best,bestbuy,bet,bf,bg,bh,bharti,bi,bible,bid,bike,bing,bingo,bio,biz,bj,black,blackfriday,blockbuster,blog,bloomberg,blue,bm,bms,bmw,bn,bnpparibas,bo,boats,boehringer,bofa,bom,bond,boo,book,booking,bosch,bostik,boston,bot,boutique,box,br,bradesco,bridgestone,broadway,broker,brother,brussels,bs,bt,build,builders,business,buy,buzz,bv,bw,by,bz,bzh,ca,cab,cafe,cal,call,calvinklein,cam,camera,camp,canon,capetown,capital,capitalone,car,caravan,cards,care,career,careers,cars,casa,case,cash,casino,cat,catering,catholic,cba,cbn,cbre,cc,cd,center,ceo,cern,cf,cfa,cfd,cg,ch,chanel,channel,charity,chase,chat,cheap,chintai,christmas,chrome,church,ci,cipriani,circle,cisco,citadel,citi,citic,city,cl,claims,cleaning,click,clinic,clinique,clothing,cloud,club,clubmed,cm,cn,co,coach,codes,coffee,college,cologne,com,commbank,community,company,compare,computer,comsec,condos,construction,consulting,contact,contractors,cooking,cool,coop,corsica,country,coupon,coupons,courses,cpa,cr,credit,creditcard,creditunion,cricket,crown,crs,cruise,cruises,cu,cuisinella,cv,cw,cx,cy,cymru,cyou,cz,dad,dance,data,date,dating,datsun,day,dclk,dds,de,deal,dealer,deals,degree,delivery,dell,deloitte,delta,democrat,dental,dentist,desi,design,dev,dhl,diamonds,diet,digital,direct,directory,discount,discover,dish,diy,dj,dk,dm,dnp,do,docs,doctor,dog,domains,dot,download,drive,dtv,dubai,dupont,durban,dvag,dvr,dz,earth,eat,ec,eco,edeka,edu,education,ee,eg,email,emerck,energy,engineer,engineering,enterprises,epson,equipment,ericsson,erni,es,esq,estate,et,eu,eurovision,eus,events,exchange,expert,exposed,express,extraspace,fage,fail,fairwinds,faith,family,fan,fans,farm,farmers,fashion,fast,fedex,feedback,ferrari,ferrero,fi,fidelity,fido,film,final,finance,financial,fire,firestone,firmdale,fish,fishing,fit,fitness,fj,flickr,flights,flir,florist,flowers,fly,fm,fo,foo,food,football,ford,forex,forsale,forum,foundation,fox,fr,free,fresenius,frl,frogans,frontier,ftr,fujitsu,fun,fund,furniture,futbol,fyi,ga,gal,gallery,gallo,gallup,game,games,gap,garden,gay,gb,gbiz,gd,gdn,ge,gea,gent,genting,george,gf,gg,ggee,gh,gi,gift,gifts,gives,giving,gl,glass,gle,global,globo,gm,gmail,gmbh,gmo,gmx,gn,godaddy,gold,goldpoint,golf,goodyear,goog,google,gop,got,gov,gp,gq,gr,grainger,graphics,gratis,green,gripe,grocery,group,gs,gt,gu,gucci,guge,guide,guitars,guru,gw,gy,hair,hamburg,hangout,haus,hbo,hdfc,hdfcbank,health,healthcare,help,helsinki,here,hermes,hiphop,hisamitsu,hitachi,hiv,hk,hkt,hm,hn,hockey,holdings,holiday,homedepot,homegoods,homes,homesense,honda,horse,hospital,host,hosting,hot,hotel,hotels,hotmail,house,how,hr,hsbc,ht,hu,hughes,hyatt,hyundai,ibm,icbc,ice,icu,id,ie,ieee,ifm,ikano,il,im,imamat,imdb,immo,immobilien,in,inc,industries,infiniti,info,ing,ink,institute,insurance,insure,int,international,intuit,investments,io,ipiranga,iq,ir,irish,is,ismaili,ist,istanbul,it,itau,itv,jaguar,java,jcb,je,jeep,jetzt,jewelry,jio,jll,jmp,jnj,jo,jobs,joburg,jot,joy,jp,jpmorgan,jprs,juegos,kaufen,kddi,ke,kerryhotels,kerryproperties,kfh,kg,kh,ki,kia,kids,kim,kindle,kitchen,kiwi,km,kn,koeln,komatsu,kosher,kp,kpmg,kpn,kr,krd,kred,kuokgroup,kw,ky,kyoto,kz,la,lacaixa,lamborghini,lamer,land,landrover,lanxess,lasalle,lat,latino,latrobe,law,lawyer,lb,lc,lds,lease,leclerc,lefrak,legal,lego,lexus,lgbt,li,lidl,life,lifeinsurance,lifestyle,lighting,like,lilly,limited,limo,lincoln,link,live,living,lk,llc,llp,loan,loans,locker,locus,lol,london,lotte,lotto,love,lpl,lplfinancial,lr,ls,lt,ltd,ltda,lu,lundbeck,luxe,luxury,lv,ly,ma,madrid,maif,maison,makeup,man,management,mango,map,market,marketing,markets,marriott,marshalls,mattel,mba,mc,mckinsey,md,me,med,media,meet,melbourne,meme,memorial,men,menu,merck,merckmsd,mg,mh,miami,microsoft,mil,mini,mint,mit,mitsubishi,mk,ml,mlb,mls,mma,mn,mo,mobi,mobile,moda,moe,moi,mom,monash,money,monster,mormon,mortgage,moscow,moto,motorcycles,mov,movie,mp,mq,mr,ms,msd,mt,mtn,mtr,mu,museum,music,mv,mw,mx,my,mz,na,nab,nagoya,name,navy,nba,nc,ne,nec,net,netbank,netflix,network,neustar,new,news,next,nextdirect,nexus,nf,nfl,ng,ngo,nhk,ni,nico,nike,nikon,ninja,nissan,nissay,nl,no,nokia,norton,now,nowruz,nowtv,nr,nra,nrw,ntt,nu,nyc,nz,obi,observer,office,okinawa,olayan,olayangroup,ollo,om,omega,one,ong,onion,onl,online,ooo,open,oracle,orange,org,organic,origins,osaka,otsuka,ott,ovh,pa,page,panasonic,paris,pars,partners,parts,party,pay,pccw,pe,pet,pf,pfizer,ph,pharmacy,phd,philips,phone,photo,photography,photos,physio,pics,pictet,pictures,pid,pin,ping,pink,pioneer,pizza,pk,pl,place,play,playstation,plumbing,plus,pm,pn,pnc,pohl,poker,politie,porn,post,pr,praxi,press,prime,pro,prod,productions,prof,progressive,promo,properties,property,protection,pru,prudential,ps,pt,pub,pw,pwc,py,qa,qpon,quebec,quest,racing,radio,re,read,realestate,realtor,realty,recipes,red,redumbrella,rehab,reise,reisen,reit,reliance,ren,rent,rentals,repair,report,republican,rest,restaurant,review,reviews,rexroth,rich,richardli,ricoh,ril,rio,rip,ro,rocks,rodeo,rogers,room,rs,rsvp,ru,rugby,ruhr,run,rw,rwe,ryukyu,sa,saarland,safe,safety,sakura,sale,salon,samsclub,samsung,sandvik,sandvikcoromant,sanofi,sap,sarl,sas,save,saxo,sb,sbi,sbs,sc,scb,schaeffler,schmidt,scholarships,school,schule,schwarz,science,scot,sd,se,search,seat,secure,security,seek,select,sener,services,seven,sew,sex,sexy,sfr,sg,sh,shangrila,sharp,shell,shia,shiksha,shoes,shop,shopping,shouji,show,si,silk,sina,singles,site,sj,sk,ski,skin,sky,skype,sl,sling,sm,smart,smile,sn,sncf,so,soccer,social,softbank,software,sohu,solar,solutions,song,sony,soy,spa,space,sport,spot,sr,srl,ss,st,stada,staples,star,statebank,statefarm,stc,stcgroup,stockholm,storage,store,stream,studio,study,style,su,sucks,supplies,supply,support,surf,surgery,suzuki,sv,swatch,swiss,sx,sy,sydney,systems,sz,tab,taipei,talk,taobao,target,tatamotors,tatar,tattoo,tax,taxi,tc,tci,td,tdk,team,tech,technology,tel,temasek,tennis,teva,tf,tg,th,thd,theater,theatre,tiaa,tickets,tienda,tips,tires,tirol,tj,tjmaxx,tjx,tk,tkmaxx,tl,tm,tmall,tn,to,today,tokyo,tools,top,toray,toshiba,total,tours,town,toyota,toys,tr,trade,trading,training,travel,travelers,travelersinsurance,trust,trv,tt,tube,tui,tunes,tushu,tv,tvs,tw,tz,ua,ubank,ubs,ug,uk,unicom,university,uno,uol,ups,us,uy,uz,va,vacations,vana,vanguard,vc,ve,vegas,ventures,verisign,versicherung,vet,vg,vi,viajes,video,vig,viking,villas,vin,vip,virgin,visa,vision,viva,vivo,vlaanderen,vn,vodka,volvo,vote,voting,voto,voyage,vu,wales,walmart,walter,wang,wanggou,watch,watches,weather,weatherchannel,web,webcam,weber,website,wed,wedding,weibo,weir,wf,whoswho,wien,wiki,williamhill,win,windows,wine,winners,wme,woodside,work,works,world,wow,ws,wtc,wtf,xbox,xerox,xihuan,xin,xxx,xyz,yachts,yahoo,yamaxun,yandex,ye,yodobashi,yoga,yokohama,you,youtube,yt,yun,za,zappos,zara,zero,zip,zm,zone,zuerich,zw".split(","));
+const VALID_TLDS = new Set("aaa,aarp,abb,abbott,abbvie,abc,able,abogado,abudhabi,ac,academy,accenture,accountant,accountants,aco,actor,ad,ads,adult,ae,aeg,aero,aetna,af,afl,africa,ag,agakhan,agency,ai,aig,airbus,airforce,airtel,akdn,al,alibaba,alipay,allfinanz,allstate,ally,alsace,alstom,am,amazon,americanexpress,americanfamily,amex,amfam,amica,amsterdam,analytics,android,anquan,anz,ao,aol,apartments,app,apple,aq,aquarelle,ar,arab,aramco,archi,army,arpa,art,arte,as,asda,asia,associates,at,athleta,attorney,au,auction,audi,audible,audio,auspost,author,auto,autos,aw,aws,ax,axa,az,azure,ba,baby,baidu,banamex,band,bank,bar,barcelona,barclaycard,barclays,barefoot,bargains,baseball,basketball,bauhaus,bayern,bb,bbc,bbt,bbva,bcg,bcn,bd,be,beats,beauty,beer,berlin,best,bestbuy,bet,bf,bg,bh,bharti,bi,bible,bid,bike,bing,bingo,bio,biz,bj,black,blackfriday,blockbuster,blog,bloomberg,blue,bm,bms,bmw,bn,bnpparibas,bo,boats,boehringer,bofa,bom,bond,boo,book,booking,bosch,bostik,boston,bot,boutique,box,br,bradesco,bridgestone,broadway,broker,brother,brussels,bs,bt,build,builders,business,buy,buzz,bv,bw,by,bz,bzh,ca,cab,cafe,cal,call,calvinklein,cam,camera,camp,canon,capetown,capital,capitalone,car,caravan,cards,care,career,careers,cars,casa,case,cash,casino,cat,catering,catholic,cba,cbn,cbre,cc,cd,center,ceo,cern,cf,cfa,cfd,cg,ch,chanel,channel,charity,chase,chat,cheap,chintai,christmas,chrome,church,ci,cipriani,circle,cisco,citadel,citi,citic,city,ck,cl,claims,cleaning,click,clinic,clinique,clothing,cloud,club,clubmed,cm,cn,co,coach,codes,coffee,college,cologne,com,commbank,community,company,compare,computer,comsec,condos,construction,consulting,contact,contractors,cooking,cool,coop,corsica,country,coupon,coupons,courses,cpa,cr,credit,creditcard,creditunion,cricket,crown,crs,cruise,cruises,cu,cuisinella,cv,cw,cx,cy,cymru,cyou,cz,dad,dance,data,date,dating,datsun,day,dclk,dds,de,deal,dealer,deals,degree,delivery,dell,deloitte,delta,democrat,dental,dentist,desi,design,dev,dhl,diamonds,diet,digital,direct,directory,discount,discover,dish,diy,dj,dk,dm,dnp,do,docs,doctor,dog,domains,dot,download,drive,dtv,dubai,dupont,durban,dvag,dvr,dz,earth,eat,ec,eco,edeka,edu,education,ee,eg,email,emerck,energy,engineer,engineering,enterprises,epson,equipment,er,ericsson,erni,es,esq,estate,et,eu,eurovision,eus,events,exchange,expert,exposed,express,extraspace,fage,fail,fairwinds,faith,family,fan,fans,farm,farmers,fashion,fast,fedex,feedback,ferrari,ferrero,fi,fidelity,fido,film,final,finance,financial,fire,firestone,firmdale,fish,fishing,fit,fitness,fj,fk,flickr,flights,flir,florist,flowers,fly,fm,fo,foo,food,football,ford,forex,forsale,forum,foundation,fox,fr,free,fresenius,frl,frogans,frontier,ftr,fujitsu,fun,fund,furniture,futbol,fyi,ga,gal,gallery,gallo,gallup,game,games,gap,garden,gay,gb,gbiz,gd,gdn,ge,gea,gent,genting,george,gf,gg,ggee,gh,gi,gift,gifts,gives,giving,gl,glass,gle,global,globo,gm,gmail,gmbh,gmo,gmx,gn,godaddy,gold,goldpoint,golf,goodyear,goog,google,gop,got,gov,gp,gq,gr,grainger,graphics,gratis,green,gripe,grocery,group,gs,gt,gu,gucci,guge,guide,guitars,guru,gw,gy,hair,hamburg,hangout,haus,hbo,hdfc,hdfcbank,health,healthcare,help,here,hermes,hiphop,hisamitsu,hitachi,hiv,hk,hkt,hm,hn,hockey,holdings,holiday,homedepot,homegoods,homes,homesense,honda,horse,hospital,host,hosting,hot,hotels,hotmail,house,how,hr,hsbc,ht,hu,hughes,hyatt,hyundai,ibm,icbc,ice,icu,id,ie,ieee,ifm,ikano,il,im,imamat,imdb,immo,immobilien,in,inc,industries,infiniti,info,ing,ink,institute,insurance,insure,int,international,intuit,investments,io,ipiranga,iq,ir,irish,is,ismaili,ist,istanbul,it,itau,itv,jaguar,java,jcb,je,jeep,jetzt,jewelry,jio,jll,jm,jmp,jnj,jo,jobs,joburg,jot,joy,jp,jpmorgan,jprs,juegos,kaufen,kddi,ke,kerryhotels,kerryproperties,kfh,kg,kh,ki,kia,kids,kim,kindle,kitchen,kiwi,km,kn,koeln,komatsu,kosher,kp,kpmg,kpn,kr,krd,kred,kuokgroup,kw,ky,kyoto,kz,la,lacaixa,lamborghini,lamer,land,landrover,lanxess,lasalle,lat,latino,latrobe,law,lawyer,lb,lc,lds,lease,leclerc,lefrak,legal,lego,lexus,lgbt,li,lidl,life,lifeinsurance,lifestyle,lighting,like,lilly,limited,limo,lincoln,link,live,living,lk,llc,llp,loan,loans,locker,locus,lol,london,lotte,lotto,love,lpl,lplfinancial,lr,ls,lt,ltd,ltda,lu,lundbeck,luxe,luxury,lv,ly,ma,madrid,maif,maison,makeup,man,management,mango,map,market,marketing,markets,marriott,marshalls,mattel,mba,mc,mckinsey,md,me,med,media,meet,melbourne,meme,memorial,men,menu,merck,merckmsd,mg,mh,miami,microsoft,mil,mini,mint,mit,mitsubishi,mk,ml,mlb,mls,mm,mma,mn,mo,mobi,mobile,moda,moe,moi,mom,monash,money,monster,mormon,mortgage,moscow,moto,motorcycles,mov,movie,mp,mq,mr,ms,msd,mt,mtn,mtr,mu,museum,music,mv,mw,mx,my,mz,na,nab,nagoya,name,navy,nba,nc,ne,nec,net,netbank,netflix,network,neustar,new,news,next,nextdirect,nexus,nf,nfl,ng,ngo,nhk,ni,nico,nike,nikon,ninja,nissan,nissay,nl,no,nokia,norton,now,nowruz,nowtv,np,nr,nra,nrw,ntt,nu,nyc,nz,obi,observer,office,okinawa,olayan,olayangroup,ollo,om,omega,one,ong,onion,onl,online,ooo,open,oracle,orange,org,organic,origins,osaka,otsuka,ott,ovh,pa,page,panasonic,paris,pars,partners,parts,party,pay,pccw,pe,pet,pf,pfizer,pg,ph,pharmacy,phd,philips,phone,photo,photography,photos,physio,pics,pictet,pictures,pid,pin,ping,pink,pioneer,pizza,pk,pl,place,play,playstation,plumbing,plus,pm,pn,pnc,pohl,poker,politie,porn,post,pr,praxi,press,prime,pro,prod,productions,prof,progressive,promo,properties,property,protection,pru,prudential,ps,pt,pub,pw,pwc,py,qa,qpon,quebec,quest,racing,radio,re,read,realestate,realtor,realty,recipes,red,redumbrella,rehab,reise,reisen,reit,reliance,ren,rent,rentals,repair,report,republican,rest,restaurant,review,reviews,rexroth,rich,richardli,ricoh,ril,rio,rip,ro,rocks,rodeo,rogers,room,rs,rsvp,ru,rugby,ruhr,run,rw,rwe,ryukyu,sa,saarland,safe,safety,sakura,sale,salon,samsclub,samsung,sandvik,sandvikcoromant,sanofi,sap,sarl,sas,save,saxo,sb,sbi,sbs,sc,scb,schaeffler,schmidt,scholarships,school,schule,schwarz,science,scot,sd,se,search,seat,secure,security,seek,select,sener,services,seven,sew,sex,sexy,sfr,sg,sh,shangrila,sharp,shell,shia,shiksha,shoes,shop,shopping,shouji,show,si,silk,sina,singles,site,sj,sk,ski,skin,sky,skype,sl,sling,sm,smart,smile,sn,sncf,so,soccer,social,softbank,software,sohu,solar,solutions,song,sony,soy,spa,space,sport,spot,sr,srl,ss,st,stada,staples,star,statebank,statefarm,stc,stcgroup,stockholm,storage,store,stream,studio,study,style,su,sucks,supplies,supply,support,surf,surgery,suzuki,sv,swatch,swiss,sx,sy,sydney,systems,sz,tab,taipei,talk,taobao,target,tatamotors,tatar,tattoo,tax,taxi,tc,tci,td,tdk,team,tech,technology,tel,temasek,tennis,teva,tf,tg,th,thd,theater,theatre,tiaa,tickets,tienda,tips,tires,tirol,tj,tjmaxx,tjx,tk,tkmaxx,tl,tm,tmall,tn,to,today,tokyo,tools,top,toray,toshiba,total,tours,town,toyota,toys,tr,trade,trading,training,travel,travelers,travelersinsurance,trust,trv,tt,tube,tui,tunes,tushu,tv,tvs,tw,tz,ua,ubank,ubs,ug,uk,unicom,university,uno,uol,ups,us,uy,uz,va,vacations,vana,vanguard,vc,ve,vegas,ventures,verisign,versicherung,vet,vg,vi,viajes,video,vig,viking,villas,vin,vip,virgin,visa,vision,viva,vivo,vlaanderen,vn,vodka,volvo,vote,voting,voto,voyage,vu,wales,walmart,walter,wang,wanggou,watch,watches,weather,weatherchannel,web,webcam,weber,website,wed,wedding,weibo,weir,wf,whoswho,wien,wiki,williamhill,win,windows,wine,winners,wme,woodside,work,works,world,wow,ws,wtc,wtf,xbox,xerox,xin,xn--11b4c3d,xn--1ck2e1b,xn--1qqw23a,xn--2scrj9c,xn--30rr7y,xn--3bst00m,xn--3ds443g,xn--3e0b707e,xn--3hcrj9c,xn--3pxu8k,xn--42c2d9a,xn--45br5cyl,xn--45brj9c,xn--45q11c,xn--4dbrk0ce,xn--4gbrim,xn--54b7fta0cc,xn--55qw42g,xn--55qx5d,xn--5su34j936bgsg,xn--5tzm5g,xn--6frz82g,xn--6qq986b3xl,xn--80adxhks,xn--80ao21a,xn--80aqecdr1a,xn--80asehdb,xn--80aswg,xn--8y0a063a,xn--90a3ac,xn--90ae,xn--90ais,xn--9dbq2a,xn--9et52u,xn--9krt00a,xn--b4w605ferd,xn--bck1b9a5dre4c,xn--c1avg,xn--c2br7g,xn--cck2b3b,xn--cckwcxetd,xn--cg4bki,xn--clchc0ea0b2g2a9gcd,xn--czr694b,xn--czrs0t,xn--czru2d,xn--d1acj3b,xn--d1alf,xn--e1a4c,xn--eckvdtc9d,xn--efvy88h,xn--fct429k,xn--fhbei,xn--fiq228c5hs,xn--fiq64b,xn--fiqs8s,xn--fiqz9s,xn--fjq720a,xn--flw351e,xn--fpcrj9c3d,xn--fzc2c9e2c,xn--fzys8d69uvgm,xn--g2xx48c,xn--gckr3f0f,xn--gecrj9c,xn--gk3at1e,xn--h2breg3eve,xn--h2brj9c,xn--h2brj9c8c,xn--hxt814e,xn--i1b6b1a6a2e,xn--imr513n,xn--io0a7i,xn--j1aef,xn--j1amh,xn--j6w193g,xn--jlq480n2rg,xn--jvr189m,xn--kcrx77d1x4a,xn--kprw13d,xn--kpry57d,xn--kput3i,xn--l1acc,xn--lgbbat1ad8j,xn--mgb9awbf,xn--mgba3a3ejt,xn--mgba3a4f16a,xn--mgba7c0bbn0a,xn--mgbaam7a8h,xn--mgbab2bd,xn--mgbah1a3hjkrd,xn--mgbai9azgqp6j,xn--mgbayh7gpa,xn--mgbbh1a,xn--mgbbh1a71e,xn--mgbc0a9azcg,xn--mgbca7dzdo,xn--mgbcpq6gpa1a,xn--mgberp4a5d4ar,xn--mgbgu82a,xn--mgbi4ecexp,xn--mgbpl2fh,xn--mgbt3dhd,xn--mgbtx2b,xn--mgbx4cd0ab,xn--mix891f,xn--mk1bu44c,xn--mxtq1m,xn--ngbc5azd,xn--ngbe9e0a,xn--ngbrx,xn--node,xn--nqv7f,xn--nqv7fs00ema,xn--nyqy26a,xn--o3cw4h,xn--ogbpf8fl,xn--otu796d,xn--p1acf,xn--p1ai,xn--pgbs0dh,xn--pssy2u,xn--q7ce6a,xn--q9jyb4c,xn--qcka1pmc,xn--qxa6a,xn--qxam,xn--rhqv96g,xn--rovu88b,xn--rvc1e0am3e,xn--s9brj9c,xn--ses554g,xn--t60b56a,xn--tckwe,xn--tiq49xqyj,xn--unup4y,xn--vermgensberater-ctb,xn--vermgensberatung-pwb,xn--vhquv,xn--vuq861b,xn--w4r85el8fhu5dnra,xn--w4rs40l,xn--wgbh1c,xn--wgbl6a,xn--xhq521b,xn--xkc2al3hye2a,xn--xkc2dl3a5ee0h,xn--y9a3aq,xn--yfro4i67o,xn--ygbi2ammx,xn--zfr164b,xxx,xyz,yachts,yahoo,yamaxun,yandex,ye,yodobashi,yoga,yokohama,you,youtube,yt,yun,za,zappos,zara,zero,zip,zm,zone,zuerich,zw".split(","));
 
 const PLATFORM_VENDOR_MAP = {
   "apple.com": ["apple"],
@@ -407,7 +462,10 @@ function isAllowedVendorDomain(rootDomain, progName) {
 
 function getRootDomainAndOrg(hostOrWildcard) {
   if (!hostOrWildcard) return null;
-  const clean = hostOrWildcard.replace(/^\*\.?/, "").replace(/^https?:\/\//, "").split("/")[0].split(":")[0].toLowerCase().trim();
+  let clean = hostOrWildcard.replace(/^\*\.?/, "").replace(/^https?:\/\//, "").split("/")[0].split(":")[0].toLowerCase().trim();
+  if (/[^\x00-\x7F]/.test(clean)) {
+    try { clean = new URL(`http://${clean}`).hostname.toLowerCase(); } catch (_) {}
+  }
   const parts = clean.split(".").filter(Boolean);
   if (parts.length < 2) return null;
 
@@ -415,7 +473,7 @@ function getRootDomainAndOrg(hostOrWildcard) {
   const last = parts[parts.length - 1];
 
   if (parts.length === 2) {
-    if (MULTI_PART_PREFIXES.has(parts[0]) || (last.length === 2 && MULTI_PART_PREFIXES.has(secondLast))) {
+    if (MULTI_PART_TLDS.has(clean) || (last.length === 2 && MULTI_PART_PREFIXES.has(secondLast))) {
       return null;
     }
   }
@@ -425,18 +483,19 @@ function getRootDomainAndOrg(hostOrWildcard) {
     if (MULTI_PART_TLDS.has(last2) || (last.length === 2 && MULTI_PART_PREFIXES.has(secondLast))) {
       const root = `${parts[parts.length - 3]}.${last2}`;
       const rawName = parts[parts.length - 3];
-      if (MULTI_PART_PREFIXES.has(rawName)) return null;
+      if (MULTI_PART_PREFIXES.has(rawName) && last.length === 2) return null;
       return { root, rawName };
     }
   }
 
   const root = `${secondLast}.${last}`;
   const rawName = secondLast;
+  const GENERIC_SUB_LABELS = new Set(["co", "com", "net", "org", "gov", "gob", "gouv", "govt", "edu", "ac", "io", "ai", "app", "dev", "int", "arpa"]);
 
-  if (MULTI_PART_PREFIXES.has(rawName) || ["io", "ai", "app", "dev", "int", "arpa"].includes(rawName)) {
+  if (GENERIC_SUB_LABELS.has(rawName)) {
     if (parts.length >= 3) {
       const realRaw = parts[parts.length - 3];
-      if (MULTI_PART_PREFIXES.has(realRaw)) return null;
+      if (GENERIC_SUB_LABELS.has(realRaw)) return null;
       return { root: `${realRaw}.${root}`, rawName: realRaw };
     }
     return null;
@@ -445,8 +504,9 @@ function getRootDomainAndOrg(hostOrWildcard) {
   return { root, rawName };
 }
 
-function cleanDomain(raw, progName = "") {
+function cleanDomain(raw, progName = "", opts = {}) {
   if (!raw || typeof raw !== "string") return null;
+  const { preserveSubdomain = false, allowTenantSaas = true } = opts || {};
   let s = raw.trim();
   s = s.replace(/\[.*?\]\((.*?)\)/g, "$1");
   s = s.replace(/\s*\(.*?\)\s*/g, "").trim();
@@ -458,6 +518,9 @@ function cleanDomain(raw, progName = "") {
 
   const isWildcard = s.startsWith("*.") || s.startsWith("*");
   s = s.replace(/^\*\.?/, "").replace(/\*+/g, "").toLowerCase().trim();
+  if (/[^\x00-\x7F]/.test(s)) {
+    try { s = new URL(`http://${s}`).hostname.toLowerCase(); } catch (_) {}
+  }
 
   if (/^[\d.]+$/.test(s)) return null;
   if (!s.includes(".") || s.endsWith(".") || s.startsWith(".")) return null;
@@ -470,18 +533,30 @@ function cleanDomain(raw, progName = "") {
   }
 
   const tld = parts[parts.length - 1];
-  if (tld === "android" || tld === "ios") return null;
-  if (!VALID_TLDS.has(tld)) return null;
+  if (tld === "android" || tld === "ios" || tld === "ipa") return null;
+  if (parts.length >= 3 && (parts[0] === "com" || parts[0] === "org") && /^(?:app|music|mobile|game|games|sdk|client|android|ios)$/.test(tld)) {
+    return null;
+  }
+  if (!VALID_TLDS.has(tld) && !tld.startsWith("xn--")) return null;
   if (MULTI_PART_TLDS.has(s)) return null;
 
   const parsed = getRootDomainAndOrg(s);
   if (!parsed || !parsed.root) return null;
   const root = parsed.root.toLowerCase().trim();
 
-  if (SHARED_INFRASTRUCTURE_ROOTS.has(root)) return null;
+  if (SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
+    if (allowTenantSaas && TENANT_SAAS_ROOTS.has(root) && !isWildcard && s !== root) {
+      const rootDepth = root.split(".").length;
+      if (parts.length > rootDepth && isAllowedVendorDomain(root, progName)) {
+        return preserveSubdomain ? s : parts.slice(-(rootDepth + 1)).join(".");
+      }
+    }
+    return null;
+  }
   if (!isAllowedVendorDomain(root, progName)) return null;
 
-  return isWildcard ? `*.${root}` : root;
+  const out = preserveSubdomain ? s : root;
+  return isWildcard ? `*.${out}` : out;
 }
 
 function detectCountry(url, domains = [], hintCode = "") {
@@ -552,6 +627,54 @@ function detectCountry(url, domains = [], hintCode = "") {
   return { code: "GL", flag: "🌐", name: "Global / US" };
 }
 
+const TECH_TLDS = new Set([
+  "io", "ai", "dev", "app", "cloud", "tech", "sh", "gg", "so", "software",
+  "systems", "network", "digital", "codes", "computer", "domains", "page", "build", "tools", "engineering"
+]);
+const WEB3_FIN_TLDS = new Set([
+  "xyz", "eth", "crypto", "finance", "financial", "exchange", "money", "bank",
+  "fi", "fund", "capital", "trading", "broker", "insurance", "insure", "pay", "onion"
+]);
+const ORG_NET_TLDS = new Set([
+  "org", "net", "info", "biz", "coop", "museum", "aero", "foundation", "community", "ngo", "ong", "international"
+]);
+
+function extractDomainTypes(url, domains = []) {
+  const types = new Set();
+  const list = [url, ...(Array.isArray(domains) ? domains : [])];
+  for (const raw of list) {
+    if (!raw || typeof raw !== "string") continue;
+    let s = raw.trim().toLowerCase();
+    if (s.startsWith("mailto:")) continue;
+    if (s.startsWith("*.") || s.startsWith("*")) types.add("wildcard");
+    s = s.replace(/^[a-z]+:\/\//i, "").replace(/^\*\.?/, "").split("/")[0].split(":")[0];
+    if (!s || !s.includes(".")) continue;
+    const parts = s.split(".").filter(Boolean);
+    if (parts.length < 2) continue;
+    const tld = parts[parts.length - 1];
+    const tld2 = parts.slice(-2).join(".");
+    if (PLATFORM_HOSTS.has(s.replace(/^www\./, ""))) continue;
+
+    if (parts.some(p => p.startsWith("xn--"))) types.add("idn");
+    if (isGovernmentDomain(s)) types.add("gov");
+    if (isAcademicDomain(s)) types.add("edu");
+    if (TLD_COUNTRY_MAP[tld2] || TLD_COUNTRY_MAP[tld]) {
+      const c = TLD_COUNTRY_MAP[tld2] || TLD_COUNTRY_MAP[tld];
+      if (c && c.code !== "GOV" && c.code !== "EDU") types.add("cctld");
+    }
+    if (tld === "com" || tld2.startsWith("com.") || tld2.startsWith("co.")) types.add("com");
+    if (ORG_NET_TLDS.has(tld) || /^org\.[a-z]{2}$/.test(tld2) || /^net\.[a-z]{2}$/.test(tld2)) types.add("org");
+    if (TECH_TLDS.has(tld)) types.add("tech");
+    if (WEB3_FIN_TLDS.has(tld)) types.add("web3");
+
+    const parsed = getRootDomainAndOrg(s);
+    if (parsed && parsed.root && TENANT_SAAS_ROOTS.has(parsed.root) && s !== parsed.root) {
+      types.add("saas");
+    }
+  }
+  return Array.from(types);
+}
+
 function extractProgramTags(name, url, platform, domains, extra = {}) {
   const tags = new Set();
   const text = `${name || ""} ${url || ""} ${platform || ""} ${(domains || []).join(" ")} ${extra.swagDetails || ""}`.toLowerCase();
@@ -566,6 +689,13 @@ function extractProgramTags(name, url, platform, domains, extra = {}) {
   if (extra.isGov || isGovernmentDomain(url, domains)) {
     tags.add("gov");
     tags.add("government");
+  }
+  if (isAcademicDomain(url, domains)) {
+    tags.add("edu");
+    tags.add("academic");
+  }
+  for (const dt of extractDomainTypes(url, domains)) {
+    tags.add(`domain-${dt}`);
   }
   if (extra.country) {
     tags.add(extra.country.code.toLowerCase());
@@ -1707,14 +1837,14 @@ async function fetchAllFeeds() {
   if (domRes && domRes.status === "fulfilled" && typeof domRes.value === "string") {
     const domains = domRes.value.split("\n").map(s => s.trim()).filter(Boolean);
     for (const d of domains) {
-      const parsed = getRootDomainAndOrg(d);
-      if (!parsed || !parsed.root) continue;
-      if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
-
-      const matched = domainIndex.get(parsed.root);
-      if (matched && isAllowedVendorDomain(parsed.root, matched.name)) {
-        if (!matched.domains.includes(parsed.root)) {
-          matched.domains.push(parsed.root);
+      const cleanD = cleanDomain(d, "", { allowTenantSaas: true });
+      if (!cleanD) continue;
+      const apex = cleanD.replace(/^\*\./, "");
+      const parsed = getRootDomainAndOrg(apex);
+      const matched = domainIndex.get(apex) || (parsed && parsed.root && domainIndex.get(parsed.root));
+      if (matched && isAllowedVendorDomain(cleanD, matched.name)) {
+        if (!matched.domains.includes(cleanD)) {
+          matched.domains.push(cleanD);
         }
       }
     }
@@ -1738,7 +1868,7 @@ async function fetchAllFeeds() {
         const parsedUrl = new URL(u);
         const hParts = parsedUrl.hostname.split(".").filter(Boolean);
         if (hParts.length <= 1) continue;
-        if (hParts.length === 2 && (invalidNames.has(hParts[0]) || MULTI_PART_PREFIXES.has(hParts[0]))) continue;
+        if (hParts.length === 2 && (invalidNames.has(hParts[0]) || MULTI_PART_TLDS.has(parsedUrl.hostname))) continue;
         if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname)) continue;
       } catch (_) {
         continue;
@@ -1758,6 +1888,14 @@ async function fetchAllFeeds() {
       prog.isWildcard = true;
       if (Array.isArray(prog.tags) && !prog.tags.includes("wildcard")) {
         prog.tags.push("wildcard");
+      }
+    }
+
+    prog.domainTypes = extractDomainTypes(prog.url, prog.domains);
+    if (Array.isArray(prog.tags)) {
+      for (const dt of prog.domainTypes) {
+        const dtTag = `domain-${dt}`;
+        if (!prog.tags.includes(dtTag)) prog.tags.push(dtTag);
       }
     }
 
@@ -1784,12 +1922,15 @@ if (typeof module !== "undefined" && module.exports) {
     detectCountry,
     countryFromCode,
     isGovernmentDomain,
+    isAcademicDomain,
+    extractDomainTypes,
     cleanDomain,
     getRootDomainAndOrg,
     isAllowedVendorDomain,
     TLD_COUNTRY_MAP,
     COUNTRY_NAMES,
     SHARED_INFRASTRUCTURE_ROOTS,
+    TENANT_SAAS_ROOTS,
     PLATFORM_HOSTS,
     VALID_TLDS,
     PLATFORM_VENDOR_MAP,
