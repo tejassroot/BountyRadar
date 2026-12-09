@@ -178,18 +178,44 @@ async function scrapeCycle() {
     } else {
       let totalAlerts = freshPrograms.length + expandedPrograms.length + escalatedPrograms.length;
 
+      const formatRewardLabel = (p) => {
+        const perks = [];
+        if (p.hasSwag) perks.push("🎁 Swag");
+        if (p.hasHallOfFame || p.hallOfFameUrl) perks.push("🏆 HoF");
+        let base = p.hasBounty ? "💰 Cash Bounty" : "🎯 VDP";
+        if (p.maxReward !== undefined && p.maxReward !== null && p.maxReward !== "") {
+          if (typeof p.maxReward === "number" && Number.isFinite(p.maxReward) && p.maxReward > 0) {
+            base = `💰 Up to $${p.maxReward.toLocaleString()}`;
+          } else {
+            const raw = String(p.maxReward).trim();
+            const numeric = Number(raw.replace(/,/g, ""));
+            if (/^\d+(\.\d+)?$/.test(raw.replace(/,/g, "")) && Number.isFinite(numeric) && numeric > 0) {
+              base = `💰 Up to $${numeric.toLocaleString()}`;
+            } else if (raw) {
+              base = `💰 ${raw}`;
+            }
+          }
+        }
+        return perks.length ? `${base} + ${perks.join(" ")}` : base;
+      };
+
       // 1. Newly launched programs
       if (freshPrograms.length > 0) {
         log(`🔥 ALERT: Discovered ${freshPrograms.length} NEW programs!`);
         for (const p of freshPrograms) {
-          const rew = p.maxReward ? `💰 Up to $${Number(p.maxReward).toLocaleString()}` : (p.hasBounty ? "💰 Cash Bounty" : "🎯 VDP");
-          log(`   → [${p.platform || 'Self-Hosted'}] ${p.name || p.company} (${rew}) - ${p.url}`);
+          const rew = formatRewardLabel(p);
+          const regionLabel = p.country && p.country.code ? ` [${p.country.flag || "🌐"} ${p.country.code}]` : "";
+          log(`   → [${p.platform || 'Self-Hosted'}]${regionLabel} ${p.name || p.company} (${rew}) - ${p.url}`);
 
           if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+            const regionText = p.country && p.country.name ? `${p.country.flag || "🌐"} ${p.country.name} (${p.country.code})` : "🌐 Global";
+            const hofLine = p.hallOfFameUrl ? `\n🏆 <b>Hall of Fame:</b> <a href="${p.hallOfFameUrl}">View HoF</a>` : "";
+            const swagLine = p.swagDetails ? `\n🎁 <b>Swag:</b> ${escapeTelegramHtml(p.swagDetails)}` : "";
             const msg = `🚨 <b>New Bug Bounty Program Discovered!</b>\n\n` +
               `🏢 <b>Company:</b> ${escapeTelegramHtml(p.name || p.company)}\n` +
               `⚡ <b>Platform:</b> ${escapeTelegramHtml(p.platform || "Self-Hosted")}\n` +
-              `💵 <b>Reward:</b> ${rew}\n` +
+              `🌍 <b>Region:</b> ${escapeTelegramHtml(regionText)}\n` +
+              `💵 <b>Reward:</b> ${escapeTelegramHtml(rew)}${swagLine}${hofLine}\n` +
               `🌐 <b>Target Scope:</b> <code>${escapeTelegramHtml((p.domains || []).slice(0, 4).join(", ") || "Web Scope")}</code>\n` +
               `🔗 <b>Policy:</b> <a href="${p.url}">View Program Rules</a>`;
             await sendTelegramNotification(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, msg);

@@ -36,6 +36,8 @@ const resultsCountPill = document.getElementById("results-count-pill");
 const filterTabs = document.querySelectorAll(".tab-btn");
 const chipsBtns = document.querySelectorAll(".chip-btn");
 const countryChips = document.querySelectorAll(".country-chip");
+const platformSelect = document.getElementById("platform-select");
+const countrySelect = document.getElementById("country-select");
 const metricCards = document.querySelectorAll(".metric-card");
 const syncBtn = document.getElementById("sync-btn");
 const syncIcon = document.getElementById("sync-icon");
@@ -213,11 +215,120 @@ function checkCategory(p, cat) {
   }
 }
 
+const PLATFORM_TAB_SLUGS = {
+  bugcrowd: "bugcrowd",
+  hackerone: "hackerone",
+  intigriti: "intigriti",
+  yeswehack: "yeswehack",
+  immunefi: "immunefi",
+  hackenproof: "hackenproof",
+  cantina: "cantina",
+  standoff365: "standoff365",
+  federacy: "federacy",
+  openbugbounty: "openbugbounty",
+  bugbountych: "bugbounty.ch",
+  gobugfree: "gobugfree",
+  bugbase: "bugbase",
+  bugv: "bugv",
+  zerocopter: "zerocopter",
+  huntr: "huntr",
+  patchstack: "patchstack",
+  wordfence: "wordfence",
+  sherlock: "sherlock",
+  code4rena: "code4rena",
+  whitehub: "whitehub",
+  cyberarmyid: "cyberarmyid",
+  bugrap: "bugrap"
+};
+
+function getPlatformBadgeClass(platform) {
+  const plat = String(platform || "").toLowerCase();
+  if (plat === "bugcrowd") return "badge-bugcrowd";
+  if (plat === "hackerone") return "badge-hackerone";
+  if (plat === "intigriti") return "badge-intigriti";
+  if (plat === "yeswehack") return "badge-yeswehack";
+  if (plat === "immunefi") return "badge-immunefi";
+  if (plat === "hackenproof") return "badge-hackenproof";
+  if (plat === "cantina") return "badge-cantina";
+  if (plat === "standoff365") return "badge-standoff365";
+  if (plat === "federacy") return "badge-federacy";
+  if (plat === "openbugbounty") return "badge-openbugbounty";
+  if (["self-hosted", "government", "academic"].includes(plat)) return "badge-selfhosted";
+  return plat ? "badge-emerging" : "badge-platform";
+}
+
+function populateDynamicSelects(programs) {
+  const list = Array.isArray(programs) ? programs : [];
+  if (state._lastSelectProgramCount === list.length) return;
+  state._lastSelectProgramCount = list.length;
+
+  if (platformSelect) {
+    const platCounts = new Map();
+    for (const p of list) {
+      if (!p || !p.platform || p.platform === "Target Asset") continue;
+      platCounts.set(p.platform, (platCounts.get(p.platform) || 0) + 1);
+    }
+    const prevPlat = platformSelect.value;
+    platformSelect.textContent = "";
+    const defOpt = document.createElement("option");
+    defOpt.value = "";
+    defOpt.textContent = `All Platforms (${platCounts.size})`;
+    platformSelect.appendChild(defOpt);
+    Array.from(platCounts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .forEach(([plat, count]) => {
+        const opt = document.createElement("option");
+        opt.value = plat;
+        opt.textContent = `${plat} (${count})`;
+        platformSelect.appendChild(opt);
+      });
+    if (prevPlat && platCounts.has(prevPlat)) platformSelect.value = prevPlat;
+  }
+
+  if (countrySelect) {
+    const countryCounts = new Map();
+    for (const p of list) {
+      if (!p || !p.country || !p.country.code) continue;
+      const code = p.country.code;
+      const cur = countryCounts.get(code) || {
+        code,
+        name: p.country.name || code,
+        flag: p.country.flag || "🌐",
+        count: 0
+      };
+      cur.count += 1;
+      countryCounts.set(code, cur);
+    }
+    const prevCountry = state.activeCountry || "all";
+    countrySelect.textContent = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "all";
+    allOpt.textContent = `🌍 All Countries (${countryCounts.size})`;
+    countrySelect.appendChild(allOpt);
+    Array.from(countryCounts.values())
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.code;
+        opt.textContent = `${c.flag} ${c.name} (${c.code}) — ${c.count}`;
+        countrySelect.appendChild(opt);
+      });
+    countrySelect.value = countryCounts.has(prevCountry) ? prevCountry : "all";
+  }
+}
+
 function matchesFilter(p) {
   if (!p || p.platform === "Target Asset" || p.isTargetAsset) return false;
   if (state.activeCountry !== "all") {
     const pCode = (p.country && p.country.code) || "GL";
-    if (state.activeCountry === "GL") {
+    if (state.activeCountry === "GOV") {
+      const isGovProg = Boolean(
+        p.isGov ||
+        pCode === "GOV" ||
+        (Array.isArray(p.domains) && p.domains.some((d) => /\.(gov|mil)(\.[a-z]{2,3})?$/i.test(d)))
+      );
+      if (!isGovProg) return false;
+    } else if (state.activeCountry === "GL") {
       if (pCode !== "GL") return false;
     } else if (pCode !== state.activeCountry) {
       return false;
@@ -227,12 +338,28 @@ function matchesFilter(p) {
   if (state.activeFilter === "bookmarks") return state.bookmarks.includes(p.id);
   if (state.activeFilter === "wildcards") return Boolean(p.isWildcard);
   if (state.activeFilter === "fresh") return Boolean(p.isNew || p.isExpanded || p.isEscalated);
+  if (state.activeFilter === "swag") return Boolean(p.hasSwag || p.swagDetails || (Array.isArray(p.tags) && p.tags.includes("swag")));
+  if (state.activeFilter === "hof") return Boolean(p.hasHallOfFame || p.hallOfFameUrl || (Array.isArray(p.tags) && p.tags.includes("hall-of-fame")));
+  if (state.activeFilter === "gov") {
+    return Boolean(
+      p.isGov ||
+      (p.country && p.country.code === "GOV") ||
+      (Array.isArray(p.domains) && p.domains.some((d) => /\.(gov|mil)(\.[a-z]{2,3})?$/i.test(d)))
+    );
+  }
   if (state.activeFilter === "private") return p.isPrivate;
   if (state.activeFilter === "selfhosted") return p.isSelfHosted;
-  if (state.activeFilter === "bugcrowd") return p.platform === "Bugcrowd";
-  if (state.activeFilter === "hackerone") return p.platform === "HackerOne";
   if (state.activeFilter === "bounty") return p.hasBounty;
   if (state.activeFilter === "vdp") return !p.hasBounty;
+
+  if (state.activeFilter && state.activeFilter.startsWith("platform:")) {
+    const targetPlat = state.activeFilter.slice("platform:".length).toLowerCase();
+    return (p.platform || "").toLowerCase() === targetPlat;
+  }
+
+  if (PLATFORM_TAB_SLUGS[state.activeFilter]) {
+    return (p.platform || "").toLowerCase() === PLATFORM_TAB_SLUGS[state.activeFilter];
+  }
 
   // Asset category filters
   if (["web", "api", "mobile", "cloud", "crypto", "hardware"].includes(state.activeFilter)) {
@@ -249,15 +376,38 @@ function matchesSearch(p, query) {
 
   const domainsStr = Array.isArray(p.domains) ? p.domains.join(" ") : "";
   const tagsStr = Array.isArray(p.tags) ? p.tags.join(" ") : "";
+  const countryCode = p.country && p.country.code ? p.country.code : "";
+  const countryName = p.country && p.country.name ? p.country.name : "";
   const userNote = state.notes[p.id] || "";
-  const corpus = `${p.name || ""} ${p.url || ""} ${p.platform || ""} ${domainsStr} ${tagsStr} ${userNote} ${p.isWildcard ? "wildcard *. " : ""} ${p.isPrivate ? "private nda unlisted" : ""} ${p.isSelfHosted ? "self-hosted selfhosted independent" : ""} ${p.hasBounty ? "bounty cash paid reward money" : "vdp hall of fame hof free"} ${p.isNew ? "new fresh" : ""}`.toLowerCase();
+  const corpus = `${p.name || ""} ${p.url || ""} ${p.platform || ""} ${countryCode} ${countryName} ${domainsStr} ${tagsStr} ${p.swagDetails || ""} ${p.hallOfFameUrl || ""} ${userNote} ${p.isWildcard ? "wildcard *. " : ""} ${p.isPrivate ? "private nda unlisted" : ""} ${p.isSelfHosted ? "self-hosted selfhosted independent" : ""} ${p.hasBounty ? "bounty cash paid reward money" : "vdp"} ${p.hasSwag ? "swag gift merch shirt" : ""} ${p.hasHallOfFame || p.hallOfFameUrl ? "hall of fame hall-of-fame hof recognition" : ""} ${p.isGov ? "gov government" : ""} ${p.isNew ? "new fresh" : ""}`.toLowerCase();
 
   return terms.every((term) => {
+    if (term.startsWith("country:")) {
+      const code = term.slice(8).toUpperCase();
+      return !code || countryCode.toUpperCase() === code;
+    }
+    if (term.startsWith("tld:")) {
+      const wantTld = term.slice(4).replace(/^\./, "");
+      return !wantTld || (Array.isArray(p.domains) && p.domains.some((d) => d.toLowerCase().endsWith(`.${wantTld}`)));
+    }
+    if (term.startsWith("platform:")) {
+      const plat = term.slice(9);
+      return !plat || (p.platform || "").toLowerCase().includes(plat);
+    }
     if (term === "wildcard" || term === "*") return Boolean(p.isWildcard);
     if (term === "bc") return corpus.includes("bugcrowd");
     if (term === "h1") return corpus.includes("hackerone");
     if (term === "ywh") return corpus.includes("yeswehack");
-    if (term === "hof") return corpus.includes("hall of fame") || corpus.includes("hall-of-fame") || corpus.includes("hof");
+    if (term === "ig") return corpus.includes("intigriti");
+    if (term === "imm") return corpus.includes("immunefi");
+    if (term === "hp") return corpus.includes("hackenproof");
+    if (term === "can") return corpus.includes("cantina");
+    if (term === "s365") return corpus.includes("standoff365");
+    if (term === "obb") return corpus.includes("openbugbounty");
+    if (term === "fed") return corpus.includes("federacy");
+    if (term === "swag") return Boolean(p.hasSwag || p.swagDetails) || corpus.includes("swag");
+    if (term === "hof") return Boolean(p.hasHallOfFame || p.hallOfFameUrl) || corpus.includes("hall of fame") || corpus.includes("hall-of-fame") || corpus.includes("hof");
+    if (term === "gov") return Boolean(p.isGov) || countryCode.toUpperCase() === "GOV" || corpus.includes(".gov");
     if (term === "fresh") return p.isNew || corpus.includes("fresh") || corpus.includes("new");
     if (term === "private") return p.isPrivate || corpus.includes("private") || corpus.includes("nda");
     if (term === "self-hosted" || term === "selfhosted") return p.isSelfHosted || corpus.includes("self-hosted");
@@ -687,6 +837,23 @@ if (updateDismissBtn) {
 
 function renderList() {
   programListEl.replaceChildren();
+  populateDynamicSelects(state.programs);
+  if (platformSelect) {
+    if (state.activeFilter && state.activeFilter.startsWith("platform:")) {
+      platformSelect.value = state.activeFilter.slice("platform:".length);
+    } else if (PLATFORM_TAB_SLUGS[state.activeFilter]) {
+      const targetLower = PLATFORM_TAB_SLUGS[state.activeFilter];
+      const matchedOpt = Array.from(platformSelect.options).find((o) => o.value.toLowerCase() === targetLower);
+      platformSelect.value = matchedOpt ? matchedOpt.value : "";
+    } else {
+      platformSelect.value = "";
+    }
+  }
+  if (countrySelect) {
+    const hasOpt = Array.from(countrySelect.options).some((o) => o.value === state.activeCountry);
+    countrySelect.value = hasOpt ? state.activeCountry : "all";
+  }
+
   const q = state.searchQuery.trim().toLowerCase();
 
   const filtered = state.programs.filter((p) => matchesFilter(p) && matchesSearch(p, q));
@@ -795,10 +962,7 @@ function renderList() {
     }
 
     const platBadge = document.createElement("span");
-    let platClass = "badge-platform";
-    if (prog.isSelfHosted) platClass = "badge-selfhosted";
-    else if (prog.platform === "Bugcrowd") platClass = "badge-bugcrowd";
-    else if (prog.platform === "HackerOne") platClass = "badge-hackerone";
+    const platClass = prog.isSelfHosted ? "badge-selfhosted" : getPlatformBadgeClass(prog.platform);
     platBadge.className = `badge ${platClass}`;
     platBadge.textContent = prog.platform;
     badges.appendChild(platBadge);
@@ -807,6 +971,40 @@ function renderList() {
     typeBadge.className = `badge ${prog.hasBounty ? "badge-bounty" : "badge-vdp"}`;
     typeBadge.textContent = prog.hasBounty ? "Bounty" : "VDP";
     badges.appendChild(typeBadge);
+
+    if (prog.hasSwag) {
+      const swagBadge = document.createElement("span");
+      swagBadge.className = "badge badge-swag";
+      swagBadge.textContent = "🎁 Swag";
+      swagBadge.title = prog.swagDetails || "Offers Swag / Merch rewards";
+      badges.appendChild(swagBadge);
+    }
+
+    if (prog.hasHallOfFame || prog.hallOfFameUrl) {
+      let hofEl;
+      const safeHofUrl = prog.hallOfFameUrl && /^https?:\/\//i.test(prog.hallOfFameUrl) ? prog.hallOfFameUrl : null;
+      if (safeHofUrl) {
+        hofEl = document.createElement("a");
+        hofEl.href = safeHofUrl;
+        hofEl.target = "_blank";
+        hofEl.rel = "noopener noreferrer";
+        hofEl.addEventListener("click", (e) => e.stopPropagation());
+      } else {
+        hofEl = document.createElement("span");
+      }
+      hofEl.className = "badge badge-hof";
+      hofEl.textContent = "🏆 HoF";
+      hofEl.title = safeHofUrl ? `Hall of Fame: ${safeHofUrl}` : "Offers Hall of Fame / Recognition";
+      badges.appendChild(hofEl);
+    }
+
+    if (prog.isGov && !(prog.country && prog.country.code === "GOV")) {
+      const govBadge = document.createElement("span");
+      govBadge.className = "badge badge-gov";
+      govBadge.textContent = "🏛️ Gov";
+      govBadge.title = "Government Vulnerability Disclosure Program";
+      badges.appendChild(govBadge);
+    }
 
     if (prog.country && prog.country.code) {
       const countryBadge = document.createElement("span");
@@ -1375,9 +1573,35 @@ countryChips.forEach((chip) => {
     chip.classList.add("active");
     state.visibleLimit = 100;
     state.activeCountry = chip.getAttribute("data-country") || "all";
+    if (countrySelect) countrySelect.value = state.activeCountry;
     renderList();
   });
 });
+
+if (platformSelect) {
+  platformSelect.addEventListener("change", () => {
+    const val = platformSelect.value;
+    state.activeFilter = val ? `platform:${val}` : "all";
+    filterTabs.forEach((t) => {
+      const tf = t.getAttribute("data-filter");
+      const slugMatch = tf && PLATFORM_TAB_SLUGS[tf] && val && PLATFORM_TAB_SLUGS[tf] === val.toLowerCase();
+      t.classList.toggle("active", val ? Boolean(slugMatch) : tf === "all");
+    });
+    state.visibleLimit = 100;
+    renderList();
+  });
+}
+
+if (countrySelect) {
+  countrySelect.addEventListener("change", () => {
+    state.activeCountry = countrySelect.value || "all";
+    countryChips.forEach((c) => {
+      c.classList.toggle("active", (c.getAttribute("data-country") || "all") === state.activeCountry);
+    });
+    state.visibleLimit = 100;
+    renderList();
+  });
+}
 
 // Fresh Drops Banner Action
 if (btnViewFreshDrops) {

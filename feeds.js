@@ -1,7 +1,6 @@
 /**
- * BountyRadar Feeds Aggregator & Normalizer
- * Ingests public, autonomous bug bounty feeds (ProjectDiscovery, Arkadiyt feeds)
- * without requiring the user to visit websites.
+ * BountyRadar Feeds Aggregator & Normalizer (Extension & Daemon)
+ * Ingests multi-platform bug bounty, VDP, Swag, Hall of Fame, and worldwide country domain feeds.
  */
 
 if (typeof require !== "undefined") {
@@ -13,6 +12,7 @@ if (typeof require !== "undefined") {
     const { Agent, setGlobalDispatcher } = require("undici");
     setGlobalDispatcher(new Agent({
       connect: {
+        timeout: 10000,
         lookup: (hostname, options, callback) => {
           dns.lookup(hostname, { ...options, family: 4 }, (err, address, family) => {
             callback(err, address, family);
@@ -23,21 +23,53 @@ if (typeof require !== "undefined") {
   } catch (_) {}
 }
 
+const PLATFORM_RULES = [
+  ["hackerone.com", "HackerOne"],
+  ["bugcrowd.com", "Bugcrowd"],
+  ["intigriti.com", "Intigriti"],
+  ["yeswehack.com", "YesWeHack"],
+  ["immunefi.com", "Immunefi"],
+  ["hackenproof.com", "HackenProof"],
+  ["cantina.xyz", "Cantina"],
+  ["federacy.com", "Federacy"],
+  ["standoff365.com", "Standoff365"],
+  ["bugbounty.ch", "BugBounty.ch"],
+  ["gobugfree.com", "GObugfree"],
+  ["bugbase.in", "BugBase"],
+  ["bugv.io", "Bugv"],
+  ["openbugbounty.org", "OpenBugBounty"],
+  ["zerocopter.com", "Zerocopter"],
+  ["huntr.com", "Huntr"],
+  ["huntr.dev", "Huntr"],
+  ["patchstack.com", "Patchstack"],
+  ["wordfence.com", "Wordfence"],
+  ["sherlock.xyz", "Sherlock"],
+  ["code4rena.com", "Code4rena"],
+  ["whitehub.net", "WhiteHub"],
+  ["cyberarmy.id", "CyberArmyID"],
+  ["bugrap.io", "BugRap"]
+];
+
+const PLATFORM_HOSTS = new Set([
+  "hackerone.com", "bugcrowd.com", "intigriti.com", "app.intigriti.com",
+  "yeswehack.com", "immunefi.com", "hackenproof.com", "dashboard.hackenproof.com",
+  "cantina.xyz", "federacy.com", "standoff365.com", "bugbounty.standoff365.com",
+  "bugbounty.ch", "app.bugbounty.ch", "gobugfree.com", "bugbase.in",
+  "bugv.io", "app.bugv.io", "openbugbounty.org", "zerocopter.com", "app.zerocopter.com",
+  "huntr.com", "huntr.dev", "patchstack.com", "wordfence.com",
+  "sherlock.xyz", "audits.sherlock.xyz", "code4rena.com", "whitehub.net",
+  "cyberarmy.id", "bugrap.io"
+]);
+
 function detectPlatform(url) {
   if (!url) return "Self-Hosted";
-  const u = url.toLowerCase();
-  if (u.includes("hackerone.com")) return "HackerOne";
-  if (u.includes("bugcrowd.com")) return "Bugcrowd";
-  if (u.includes("intigriti.com")) return "Intigriti";
-  if (u.includes("yeswehack.com")) return "YesWeHack";
-  if (u.includes("hackenproof.com")) return "HackenProof";
-  if (u.includes("bugbounty.ch")) return "BugBounty.ch";
-  if (u.includes("openbugbounty.org")) return "OpenBugBounty";
-  if (u.includes("federacy.com")) return "Federacy";
+  const u = String(url).toLowerCase();
+  for (const [needle, label] of PLATFORM_RULES) {
+    if (u.includes(needle)) return label;
+  }
   return "Self-Hosted";
 }
 
-// Known Canonical & Relocated Policy Overrides
 const CANONICAL_POLICY_OVERRIDES = new Map([
   ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy", "https://internetnz.nz/report-a-vulnerability/"],
   ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy/", "https://internetnz.nz/report-a-vulnerability/"],
@@ -48,15 +80,11 @@ function normalizeUrl(url) {
   if (!url) return "";
   let trimmed = String(url).trim();
   if (!trimmed || trimmed === "#" || trimmed.toLowerCase() === "null" || trimmed.toLowerCase() === "undefined") return "";
+  if (trimmed.toLowerCase().startsWith("mailto:")) return trimmed;
 
-  // Check canonical overrides for relocated or defunct policy pages
   const cleanTrimmed = trimmed.replace(/\/$/, "");
-  if (CANONICAL_POLICY_OVERRIDES.has(cleanTrimmed)) {
-    return CANONICAL_POLICY_OVERRIDES.get(cleanTrimmed);
-  }
-  if (CANONICAL_POLICY_OVERRIDES.has(trimmed)) {
-    return CANONICAL_POLICY_OVERRIDES.get(trimmed);
-  }
+  if (CANONICAL_POLICY_OVERRIDES.has(cleanTrimmed)) return CANONICAL_POLICY_OVERRIDES.get(cleanTrimmed);
+  if (CANONICAL_POLICY_OVERRIDES.has(trimmed)) return CANONICAL_POLICY_OVERRIDES.get(trimmed);
 
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     trimmed = "https://bugcrowd.com" + trimmed;
@@ -66,13 +94,9 @@ function normalizeUrl(url) {
   }
   try {
     const u = new URL(trimmed);
-    if (CANONICAL_POLICY_OVERRIDES.has(u.hostname)) {
-      return CANONICAL_POLICY_OVERRIDES.get(u.hostname);
-    }
+    if (CANONICAL_POLICY_OVERRIDES.has(u.hostname)) return CANONICAL_POLICY_OVERRIDES.get(u.hostname);
     u.hash = "";
-    if (u.pathname.endsWith("/") && u.pathname.length > 1) {
-      u.pathname = u.pathname.slice(0, -1);
-    }
+    if (u.pathname.endsWith("/") && u.pathname.length > 1) u.pathname = u.pathname.slice(0, -1);
     return u.href;
   } catch (_) {
     return trimmed;
@@ -80,7 +104,7 @@ function normalizeUrl(url) {
 }
 
 function getFavicon(url, size = 32) {
-  if (!url) return "";
+  if (!url || String(url).toLowerCase().startsWith("mailto:")) return "";
   try {
     const domain = new URL(url).hostname;
     return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`;
@@ -89,33 +113,223 @@ function getFavicon(url, size = 32) {
   }
 }
 
-const TLD_COUNTRY_MAP = {
-  de: { code: "DE", flag: "🇩🇪", name: "Germany" },
-  uk: { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
-  "co.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
-  fr: { code: "FR", flag: "🇫🇷", name: "France" },
-  nl: { code: "NL", flag: "🇳🇱", name: "Netherlands" },
-  "in": { code: "IN", flag: "🇮🇳", name: "India" },
-  "co.in": { code: "IN", flag: "🇮🇳", name: "India" },
-  ch: { code: "CH", flag: "🇨🇭", name: "Switzerland" },
-  jp: { code: "JP", flag: "🇯🇵", name: "Japan" },
-  "co.jp": { code: "JP", flag: "🇯🇵", name: "Japan" },
-  au: { code: "AU", flag: "🇦🇺", name: "Australia" },
-  "com.au": { code: "AU", flag: "🇦🇺", name: "Australia" },
-  ca: { code: "CA", flag: "🇨🇦", name: "Canada" },
-  br: { code: "BR", flag: "🇧🇷", name: "Brazil" },
-  "com.br": { code: "BR", flag: "🇧🇷", name: "Brazil" },
-  se: { code: "SE", flag: "🇸🇪", name: "Sweden" },
-  no: { code: "NO", flag: "🇳🇴", name: "Norway" },
-  fi: { code: "FI", flag: "🇫🇮", name: "Finland" },
-  es: { code: "ES", flag: "🇪🇸", name: "Spain" },
-  it: { code: "IT", flag: "🇮🇹", name: "Italy" },
-  sg: { code: "SG", flag: "🇸🇬", name: "Singapore" },
-  nz: { code: "NZ", flag: "🇳🇿", name: "New Zealand" },
-  gov: { code: "GOV", flag: "🏛️", name: "Government" },
-  edu: { code: "EDU", flag: "🎓", name: "Education" },
-  eu: { code: "EU", flag: "🇪🇺", name: "European Union" }
+function codeToFlag(alpha2) {
+  if (!alpha2 || typeof alpha2 !== "string" || alpha2.length !== 2) return "🌐";
+  const upper = alpha2.toUpperCase();
+  if (upper === "UK") return "🇬🇧";
+  if (upper === "EU") return "🇪🇺";
+  if (!/^[A-Z]{2}$/.test(upper)) return "🌐";
+  const base = 0x1F1E6;
+  return String.fromCodePoint(base + upper.charCodeAt(0) - 65, base + upper.charCodeAt(1) - 65);
+}
+
+const COUNTRY_NAMES = {
+  AD: "Andorra", AE: "United Arab Emirates", AF: "Afghanistan", AG: "Antigua and Barbuda",
+  AL: "Albania", AO: "Angola", AR: "Argentina", AS: "American Samoa", AT: "Austria",
+  AU: "Australia", AW: "Aruba", AX: "Åland Islands", AZ: "Azerbaijan", BA: "Bosnia and Herzegovina",
+  BB: "Barbados", BD: "Bangladesh", BE: "Belgium", BF: "Burkina Faso", BG: "Bulgaria",
+  BH: "Bahrain", BI: "Burundi", BJ: "Benin", BM: "Bermuda", BN: "Brunei",
+  BO: "Bolivia", BR: "Brazil", BS: "Bahamas", BT: "Bhutan", BW: "Botswana",
+  BY: "Belarus", BZ: "Belize", CA: "Canada", CD: "DR Congo", CF: "Central African Republic",
+  CG: "Congo", CH: "Switzerland", CI: "Côte d'Ivoire", CK: "Cook Islands", CL: "Chile",
+  CM: "Cameroon", CN: "China", CO: "Colombia", CR: "Costa Rica", CU: "Cuba",
+  CV: "Cabo Verde", CW: "Curaçao", CY: "Cyprus", CZ: "Czechia", DE: "Germany",
+  DJ: "Djibouti", DK: "Denmark", DM: "Dominica", DO: "Dominican Republic", DZ: "Algeria",
+  EC: "Ecuador", EE: "Estonia", EG: "Egypt", ER: "Eritrea", ES: "Spain",
+  ET: "Ethiopia", EU: "European Union", FI: "Finland", FJ: "Fiji", FK: "Falkland Islands",
+  FO: "Faroe Islands", FR: "France", GA: "Gabon", GD: "Grenada", GE: "Georgia",
+  GF: "French Guiana", GH: "Ghana", GI: "Gibraltar", GL_ISLAND: "Greenland", GM: "Gambia",
+  GN: "Guinea", GQ: "Equatorial Guinea", GR: "Greece", GT: "Guatemala", GU: "Guam",
+  GW: "Guinea-Bissau", GY: "Guyana", HK: "Hong Kong", HN: "Honduras", HR: "Croatia",
+  HT: "Haiti", HU: "Hungary", ID: "Indonesia", IE: "Ireland", IL: "Israel",
+  IN: "India", IQ: "Iraq", IR: "Iran", IS: "Iceland", IT: "Italy",
+  JE: "Jersey", JM: "Jamaica", JO: "Jordan", JP: "Japan", KE: "Kenya",
+  KG: "Kyrgyzstan", KH: "Cambodia", KI: "Kiribati", KM: "Comoros", KN: "Saint Kitts and Nevis",
+  KP: "North Korea", KR: "South Korea", KW: "Kuwait", KY: "Cayman Islands", KZ: "Kazakhstan",
+  LA: "Laos", LB: "Lebanon", LC: "Saint Lucia", LI: "Liechtenstein", LK: "Sri Lanka",
+  LR: "Liberia", LS: "Lesotho", LT: "Lithuania", LU: "Luxembourg", LV: "Latvia",
+  LY: "Libya", MA: "Morocco", MC: "Monaco", MD: "Moldova", ME: "Montenegro",
+  MG: "Madagascar", MH: "Marshall Islands", MK: "North Macedonia", ML: "Mali", MM: "Myanmar",
+  MN: "Mongolia", MO: "Macao", MP: "Northern Mariana Islands", MR: "Mauritania", MS: "Montserrat",
+  MT: "Malta", MU: "Mauritius", MV: "Maldives", MW: "Malawi", MX: "Mexico",
+  MY: "Malaysia", MZ: "Mozambique", NA: "Namibia", NC: "New Caledonia", NE: "Niger",
+  NF: "Norfolk Island", NG: "Nigeria", NI: "Nicaragua", NL: "Netherlands", NO: "Norway",
+  NP: "Nepal", NR: "Nauru", NU: "Niue", NZ: "New Zealand", OM: "Oman",
+  PA: "Panama", PE: "Peru", PF: "French Polynesia", PG: "Papua New Guinea", PH: "Philippines",
+  PK: "Pakistan", PL: "Poland", PR: "Puerto Rico", PS: "Palestine", PT: "Portugal",
+  PW: "Palau", PY: "Paraguay", QA: "Qatar", RE: "Réunion", RO: "Romania",
+  RS: "Serbia", RU: "Russia", RW: "Rwanda", SA: "Saudi Arabia", SB: "Solomon Islands",
+  SC: "Seychelles", SD: "Sudan", SE: "Sweden", SG: "Singapore", SI: "Slovenia",
+  SK: "Slovakia", SL: "Sierra Leone", SM: "San Marino", SN: "Senegal", SO: "Somalia",
+  SR: "Suriname", SS: "South Sudan", ST: "São Tomé and Príncipe", SV: "El Salvador",
+  SX: "Sint Maarten", SY: "Syria", SZ: "Eswatini", TC: "Turks and Caicos", TD: "Chad",
+  TG: "Togo", TH: "Thailand", TJ: "Tajikistan", TL: "Timor-Leste", TM: "Turkmenistan",
+  TN: "Tunisia", TR: "Turkey", TT: "Trinidad and Tobago", TW: "Taiwan", TZ: "Tanzania",
+  UA: "Ukraine", UG: "Uganda", UK: "United Kingdom", US: "United States", UY: "Uruguay",
+  UZ: "Uzbekistan", VA: "Vatican City", VC: "Saint Vincent and the Grenadines",
+  VE: "Venezuela", VG: "British Virgin Islands", VI: "U.S. Virgin Islands", VN: "Vietnam",
+  VU: "Vanuatu", WS: "Samoa", YE: "Yemen", YT: "Mayotte", ZA: "South Africa",
+  ZM: "Zambia", ZW: "Zimbabwe"
 };
+
+const GENERICIZED_CCTLDS = new Set([
+  "ai", "io", "co", "me", "tv", "cc", "gg", "sh", "to", "ly", "im", "so", "fm", "am", "ws", "nu", "vc", "ag", "bz", "gl", "ac", "as", "dj", "la", "ms", "sc", "st", "tk", "vu"
+]);
+
+const TLD_COUNTRY_MAP = {
+  gov: { code: "GOV", flag: "🏛️", name: "Government" },
+  mil: { code: "GOV", flag: "🏛️", name: "Government / Defense" },
+  edu: { code: "EDU", flag: "🎓", name: "Education" },
+  eu: { code: "EU", flag: "🇪🇺", name: "European Union" },
+  uk: { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  gb: { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "co.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "gov.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "ac.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "org.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "nhs.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "police.uk": { code: "UK", flag: "🇬🇧", name: "United Kingdom" },
+  "co.nz": { code: "NZ", flag: "🇳🇿", name: "New Zealand" },
+  "govt.nz": { code: "NZ", flag: "🇳🇿", name: "New Zealand" },
+  "org.nz": { code: "NZ", flag: "🇳🇿", name: "New Zealand" },
+  "com.au": { code: "AU", flag: "🇦🇺", name: "Australia" },
+  "gov.au": { code: "AU", flag: "🇦🇺", name: "Australia" },
+  "edu.au": { code: "AU", flag: "🇦🇺", name: "Australia" },
+  "net.au": { code: "AU", flag: "🇦🇺", name: "Australia" },
+  "co.in": { code: "IN", flag: "🇮🇳", name: "India" },
+  "gov.in": { code: "IN", flag: "🇮🇳", name: "India" },
+  "nic.in": { code: "IN", flag: "🇮🇳", name: "India" },
+  "ac.in": { code: "IN", flag: "🇮🇳", name: "India" },
+  "co.jp": { code: "JP", flag: "🇯🇵", name: "Japan" },
+  "go.jp": { code: "JP", flag: "🇯🇵", name: "Japan" },
+  "ac.jp": { code: "JP", flag: "🇯🇵", name: "Japan" },
+  "or.jp": { code: "JP", flag: "🇯🇵", name: "Japan" },
+  "ne.jp": { code: "JP", flag: "🇯🇵", name: "Japan" },
+  "co.kr": { code: "KR", flag: "🇰🇷", name: "South Korea" },
+  "go.kr": { code: "KR", flag: "🇰🇷", name: "South Korea" },
+  "com.cn": { code: "CN", flag: "🇨🇳", name: "China" },
+  "gov.cn": { code: "CN", flag: "🇨🇳", name: "China" },
+  "net.cn": { code: "CN", flag: "🇨🇳", name: "China" },
+  "org.cn": { code: "CN", flag: "🇨🇳", name: "China" },
+  "com.tw": { code: "TW", flag: "🇹🇼", name: "Taiwan" },
+  "gov.tw": { code: "TW", flag: "🇹🇼", name: "Taiwan" },
+  "com.hk": { code: "HK", flag: "🇭🇰", name: "Hong Kong" },
+  "gov.hk": { code: "HK", flag: "🇭🇰", name: "Hong Kong" },
+  "com.sg": { code: "SG", flag: "🇸🇬", name: "Singapore" },
+  "gov.sg": { code: "SG", flag: "🇸🇬", name: "Singapore" },
+  "com.my": { code: "MY", flag: "🇲🇾", name: "Malaysia" },
+  "gov.my": { code: "MY", flag: "🇲🇾", name: "Malaysia" },
+  "co.id": { code: "ID", flag: "🇮🇩", name: "Indonesia" },
+  "go.id": { code: "ID", flag: "🇮🇩", name: "Indonesia" },
+  "co.th": { code: "TH", flag: "🇹🇭", name: "Thailand" },
+  "go.th": { code: "TH", flag: "🇹🇭", name: "Thailand" },
+  "com.vn": { code: "VN", flag: "🇻🇳", name: "Vietnam" },
+  "gov.vn": { code: "VN", flag: "🇻🇳", name: "Vietnam" },
+  "com.ph": { code: "PH", flag: "🇵🇭", name: "Philippines" },
+  "gov.ph": { code: "PH", flag: "🇵🇭", name: "Philippines" },
+  "com.pk": { code: "PK", flag: "🇵🇰", name: "Pakistan" },
+  "gov.pk": { code: "PK", flag: "🇵🇰", name: "Pakistan" },
+  "com.bd": { code: "BD", flag: "🇧🇩", name: "Bangladesh" },
+  "gov.bd": { code: "BD", flag: "🇧🇩", name: "Bangladesh" },
+  "gov.np": { code: "NP", flag: "🇳🇵", name: "Nepal" },
+  "com.np": { code: "NP", flag: "🇳🇵", name: "Nepal" },
+  "gov.lk": { code: "LK", flag: "🇱🇰", name: "Sri Lanka" },
+  "com.br": { code: "BR", flag: "🇧🇷", name: "Brazil" },
+  "gov.br": { code: "BR", flag: "🇧🇷", name: "Brazil" },
+  "org.br": { code: "BR", flag: "🇧🇷", name: "Brazil" },
+  "com.ar": { code: "AR", flag: "🇦🇷", name: "Argentina" },
+  "gob.ar": { code: "AR", flag: "🇦🇷", name: "Argentina" },
+  "gob.cl": { code: "CL", flag: "🇨🇱", name: "Chile" },
+  "com.co": { code: "CO", flag: "🇨🇴", name: "Colombia" },
+  "gov.co": { code: "CO", flag: "🇨🇴", name: "Colombia" },
+  "com.pe": { code: "PE", flag: "🇵🇪", name: "Peru" },
+  "gob.pe": { code: "PE", flag: "🇵🇪", name: "Peru" },
+  "com.mx": { code: "MX", flag: "🇲🇽", name: "Mexico" },
+  "gob.mx": { code: "MX", flag: "🇲🇽", name: "Mexico" },
+  "gouv.fr": { code: "FR", flag: "🇫🇷", name: "France" },
+  "bund.de": { code: "DE", flag: "🇩🇪", name: "Germany" },
+  "admin.ch": { code: "CH", flag: "🇨🇭", name: "Switzerland" },
+  "gob.es": { code: "ES", flag: "🇪🇸", name: "Spain" },
+  "gov.it": { code: "IT", flag: "🇮🇹", name: "Italy" },
+  "gov.pt": { code: "PT", flag: "🇵🇹", name: "Portugal" },
+  "gov.pl": { code: "PL", flag: "🇵🇱", name: "Poland" },
+  "com.pl": { code: "PL", flag: "🇵🇱", name: "Poland" },
+  "gov.ua": { code: "UA", flag: "🇺🇦", name: "Ukraine" },
+  "com.ua": { code: "UA", flag: "🇺🇦", name: "Ukraine" },
+  "gov.ru": { code: "RU", flag: "🇷🇺", name: "Russia" },
+  "com.tr": { code: "TR", flag: "🇹🇷", name: "Turkey" },
+  "gov.tr": { code: "TR", flag: "🇹🇷", name: "Turkey" },
+  "co.il": { code: "IL", flag: "🇮🇱", name: "Israel" },
+  "gov.il": { code: "IL", flag: "🇮🇱", name: "Israel" },
+  "ac.il": { code: "IL", flag: "🇮🇱", name: "Israel" },
+  "gov.ae": { code: "AE", flag: "🇦🇪", name: "United Arab Emirates" },
+  "co.ae": { code: "AE", flag: "🇦🇪", name: "United Arab Emirates" },
+  "com.sa": { code: "SA", flag: "🇸🇦", name: "Saudi Arabia" },
+  "gov.sa": { code: "SA", flag: "🇸🇦", name: "Saudi Arabia" },
+  "com.qa": { code: "QA", flag: "🇶🇦", name: "Qatar" },
+  "gov.qa": { code: "QA", flag: "🇶🇦", name: "Qatar" },
+  "com.kw": { code: "KW", flag: "🇰🇼", name: "Kuwait" },
+  "com.bh": { code: "BH", flag: "🇧🇭", name: "Bahrain" },
+  "com.eg": { code: "EG", flag: "🇪🇬", name: "Egypt" },
+  "gov.eg": { code: "EG", flag: "🇪🇬", name: "Egypt" },
+  "co.za": { code: "ZA", flag: "🇿🇦", name: "South Africa" },
+  "gov.za": { code: "ZA", flag: "🇿🇦", name: "South Africa" },
+  "com.ng": { code: "NG", flag: "🇳🇬", name: "Nigeria" },
+  "gov.ng": { code: "NG", flag: "🇳🇬", name: "Nigeria" },
+  "co.ke": { code: "KE", flag: "🇰🇪", name: "Kenya" },
+  "go.ke": { code: "KE", flag: "🇰🇪", name: "Kenya" },
+  "public.lu": { code: "LU", flag: "🇱🇺", name: "Luxembourg" },
+  "etat.lu": { code: "LU", flag: "🇱🇺", name: "Luxembourg" },
+  "gc.ca": { code: "CA", flag: "🇨🇦", name: "Canada" }
+};
+
+for (const [iso, cname] of Object.entries(COUNTRY_NAMES)) {
+  if (iso === "GL_ISLAND") {
+    if (!TLD_COUNTRY_MAP.gl) TLD_COUNTRY_MAP.gl = { code: "GL_ISLAND", flag: "🇬🇱", name: cname };
+    continue;
+  }
+  const tld = iso.toLowerCase();
+  if (!GENERICIZED_CCTLDS.has(tld) && !TLD_COUNTRY_MAP[tld]) {
+    TLD_COUNTRY_MAP[tld] = { code: iso, flag: codeToFlag(iso), name: cname };
+  }
+}
+
+function countryFromCode(isoCode) {
+  if (!isoCode) return null;
+  let upper = String(isoCode).trim().toUpperCase();
+  if (upper === "GB") upper = "UK";
+  if (upper === "GOV") return { code: "GOV", flag: "🏛️", name: "Government" };
+  if (upper === "EDU") return { code: "EDU", flag: "🎓", name: "Education" };
+  if (upper === "EU") return { code: "EU", flag: "🇪🇺", name: "European Union" };
+  if (upper === "GL") return { code: "GL", flag: "🌐", name: "Global / US" };
+  if (COUNTRY_NAMES[upper]) return { code: upper, flag: codeToFlag(upper), name: COUNTRY_NAMES[upper] };
+  return null;
+}
+
+function isGovernmentDomain(url, domains = []) {
+  const list = [url, ...(Array.isArray(domains) ? domains : [])];
+  for (const item of list) {
+    if (!item) continue;
+    let host = "";
+    try { host = new URL(item).hostname.toLowerCase(); } catch (_) { host = String(item).toLowerCase().replace(/^\*\.?/, "").split("/")[0]; }
+    if (!host) continue;
+    if (
+      host.endsWith(".gov") ||
+      host.endsWith(".mil") ||
+      /\.(?:gov|gob|gouv|govt|go|bund|admin|gc)\.[a-z]{2}$/.test(host) ||
+      host.endsWith(".public.lu") ||
+      host.endsWith(".etat.lu") ||
+      host.endsWith(".rijksoverheid.nl") ||
+      host.endsWith(".bund.de") ||
+      host.endsWith(".admin.ch") ||
+      host.endsWith(".nhs.uk") ||
+      host.endsWith(".police.uk")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const MULTI_PART_TLDS = new Set([
   "com.br", "co.uk", "com.au", "co.in", "co.jp", "com.mx", "co.kr", "co.za",
@@ -123,33 +337,38 @@ const MULTI_PART_TLDS = new Set([
   "com.kw", "com.qa", "com.sa", "com.bh", "com.sg", "com.my", "com.ar", "com.co",
   "com.pe", "com.pk", "com.ng", "com.eg", "com.tr", "com.pl", "com.ua", "com.ro",
   "gov.uk", "gov.br", "gov.in", "gov.au", "edu.au", "ac.uk", "org.uk", "net.au",
-  "co.nz", "com.nz", "org.nz", "govt.nz", "co.id", "com.ph", "co.th", "com.hk"
+  "nhs.uk", "police.uk", "nic.in", "ac.in", "go.jp", "ac.jp", "or.jp", "ne.jp",
+  "go.kr", "gov.cn", "gov.tw", "gov.hk", "com.hk", "com.vn", "gov.vn", "gov.sg",
+  "gov.my", "go.id", "go.th", "gov.ph", "gov.pk", "gov.bd", "gov.np", "com.np",
+  "gov.lk", "gob.ar", "gob.cl", "gov.co", "gob.pe", "gob.mx", "gouv.fr", "gob.es",
+  "gov.it", "gov.pt", "gov.pl", "gov.ua", "gov.ru", "gov.tr", "co.il", "gov.il",
+  "ac.il", "gov.ae", "co.ae", "com.om", "gov.om", "gov.jo", "gov.za", "gov.ng",
+  "co.ke", "go.ke", "org.br", "gc.ca", "public.lu", "etat.lu", "bund.de", "admin.ch",
+  "co.nz", "com.nz", "org.nz", "govt.nz", "co.id", "com.ph", "co.th", "gov.qa"
 ]);
 
 const MULTI_PART_PREFIXES = new Set([
-  "co", "com", "net", "org", "gov", "gob", "edu", "ac", "biz", "info", "me",
-  "ltd", "plc", "ne", "or", "go", "asso", "nom", "web", "gen", "mil", "idv", "sch", "k12"
+  "co", "com", "net", "org", "gov", "gob", "gouv", "govt", "edu", "ac", "biz", "info", "me",
+  "ltd", "plc", "ne", "or", "go", "asso", "nom", "web", "gen", "mil", "idv", "sch", "k12", "nic", "gc"
 ]);
 
-// Shared Cloud, CDN, and Multi-Tenant SaaS providers to prevent false-positive fake organizations
 const SHARED_INFRASTRUCTURE_ROOTS = new Set([
   "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
   "windows.net", "trafficmanager.net", "blob.core.windows.net",
-  "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
+  "github.io", "gitlab.io", "bitbucket.io", "herokuapp.com", "herokussl.com",
   "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
   "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
   "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
   "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
+  "statuspage.io", "webflow.io", "glitch.me", "replit.app", "onrender.com", "fly.dev", "railway.app",
   "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
   "medium.com", "notion.site", "notion.so", "gitbook.io",
   "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
   "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
 ]);
 
-// Verified IANA/ICANN Public Top-Level Domains (prevents Android package IDs and non-domains)
 const VALID_TLDS = new Set("aaa,aarp,abb,abbott,abbvie,abc,able,abogado,abudhabi,ac,academy,accenture,accountant,accountants,aco,actor,ad,ads,adult,ae,aeg,aero,aetna,af,afl,africa,ag,agakhan,agency,ai,aig,airbus,airforce,airtel,akdn,al,alibaba,alipay,allfinanz,allstate,ally,alsace,alstom,am,amazon,americanexpress,americanfamily,amex,amfam,amica,amsterdam,analytics,android,anquan,anz,ao,aol,apartments,app,apple,aq,aquarelle,ar,arab,aramco,archi,army,arpa,art,arte,as,asda,asia,associates,at,athleta,attorney,au,auction,audi,audible,audio,auspost,author,auto,autos,aw,aws,ax,axa,az,azure,ba,baby,baidu,banamex,band,bank,bar,barcelona,barclaycard,barclays,barefoot,bargains,baseball,basketball,bauhaus,bayern,bb,bbc,bbt,bbva,bcg,bcn,bd,be,beats,beauty,beer,berlin,best,bestbuy,bet,bf,bg,bh,bharti,bi,bible,bid,bike,bing,bingo,bio,biz,bj,black,blackfriday,blockbuster,blog,bloomberg,blue,bm,bms,bmw,bn,bnpparibas,bo,boats,boehringer,bofa,bom,bond,boo,book,booking,bosch,bostik,boston,bot,boutique,box,br,bradesco,bridgestone,broadway,broker,brother,brussels,bs,bt,build,builders,business,buy,buzz,bv,bw,by,bz,bzh,ca,cab,cafe,cal,call,calvinklein,cam,camera,camp,canon,capetown,capital,capitalone,car,caravan,cards,care,career,careers,cars,casa,case,cash,casino,cat,catering,catholic,cba,cbn,cbre,cc,cd,center,ceo,cern,cf,cfa,cfd,cg,ch,chanel,channel,charity,chase,chat,cheap,chintai,christmas,chrome,church,ci,cipriani,circle,cisco,citadel,citi,citic,city,cl,claims,cleaning,click,clinic,clinique,clothing,cloud,club,clubmed,cm,cn,co,coach,codes,coffee,college,cologne,com,commbank,community,company,compare,computer,comsec,condos,construction,consulting,contact,contractors,cooking,cool,coop,corsica,country,coupon,coupons,courses,cpa,cr,credit,creditcard,creditunion,cricket,crown,crs,cruise,cruises,cu,cuisinella,cv,cw,cx,cy,cymru,cyou,cz,dad,dance,data,date,dating,datsun,day,dclk,dds,de,deal,dealer,deals,degree,delivery,dell,deloitte,delta,democrat,dental,dentist,desi,design,dev,dhl,diamonds,diet,digital,direct,directory,discount,discover,dish,diy,dj,dk,dm,dnp,do,docs,doctor,dog,domains,dot,download,drive,dtv,dubai,dupont,durban,dvag,dvr,dz,earth,eat,ec,eco,edeka,edu,education,ee,eg,email,emerck,energy,engineer,engineering,enterprises,epson,equipment,ericsson,erni,es,esq,estate,et,eu,eurovision,eus,events,exchange,expert,exposed,express,extraspace,fage,fail,fairwinds,faith,family,fan,fans,farm,farmers,fashion,fast,fedex,feedback,ferrari,ferrero,fi,fidelity,fido,film,final,finance,financial,fire,firestone,firmdale,fish,fishing,fit,fitness,fj,flickr,flights,flir,florist,flowers,fly,fm,fo,foo,food,football,ford,forex,forsale,forum,foundation,fox,fr,free,fresenius,frl,frogans,frontier,ftr,fujitsu,fun,fund,furniture,futbol,fyi,ga,gal,gallery,gallo,gallup,game,games,gap,garden,gay,gb,gbiz,gd,gdn,ge,gea,gent,genting,george,gf,gg,ggee,gh,gi,gift,gifts,gives,giving,gl,glass,gle,global,globo,gm,gmail,gmbh,gmo,gmx,gn,godaddy,gold,goldpoint,golf,goodyear,goog,google,gop,got,gov,gp,gq,gr,grainger,graphics,gratis,green,gripe,grocery,group,gs,gt,gu,gucci,guge,guide,guitars,guru,gw,gy,hair,hamburg,hangout,haus,hbo,hdfc,hdfcbank,health,healthcare,help,helsinki,here,hermes,hiphop,hisamitsu,hitachi,hiv,hk,hkt,hm,hn,hockey,holdings,holiday,homedepot,homegoods,homes,homesense,honda,horse,hospital,host,hosting,hot,hotel,hotels,hotmail,house,how,hr,hsbc,ht,hu,hughes,hyatt,hyundai,ibm,icbc,ice,icu,id,ie,ieee,ifm,ikano,il,im,imamat,imdb,immo,immobilien,in,inc,industries,infiniti,info,ing,ink,institute,insurance,insure,int,international,intuit,investments,io,ipiranga,iq,ir,irish,is,ismaili,ist,istanbul,it,itau,itv,jaguar,java,jcb,je,jeep,jetzt,jewelry,jio,jll,jmp,jnj,jo,jobs,joburg,jot,joy,jp,jpmorgan,jprs,juegos,kaufen,kddi,ke,kerryhotels,kerryproperties,kfh,kg,kh,ki,kia,kids,kim,kindle,kitchen,kiwi,km,kn,koeln,komatsu,kosher,kp,kpmg,kpn,kr,krd,kred,kuokgroup,kw,ky,kyoto,kz,la,lacaixa,lamborghini,lamer,land,landrover,lanxess,lasalle,lat,latino,latrobe,law,lawyer,lb,lc,lds,lease,leclerc,lefrak,legal,lego,lexus,lgbt,li,lidl,life,lifeinsurance,lifestyle,lighting,like,lilly,limited,limo,lincoln,link,live,living,lk,llc,llp,loan,loans,locker,locus,lol,london,lotte,lotto,love,lpl,lplfinancial,lr,ls,lt,ltd,ltda,lu,lundbeck,luxe,luxury,lv,ly,ma,madrid,maif,maison,makeup,man,management,mango,map,market,marketing,markets,marriott,marshalls,mattel,mba,mc,mckinsey,md,me,med,media,meet,melbourne,meme,memorial,men,menu,merck,merckmsd,mg,mh,miami,microsoft,mil,mini,mint,mit,mitsubishi,mk,ml,mlb,mls,mma,mn,mo,mobi,mobile,moda,moe,moi,mom,monash,money,monster,mormon,mortgage,moscow,moto,motorcycles,mov,movie,mp,mq,mr,ms,msd,mt,mtn,mtr,mu,museum,music,mv,mw,mx,my,mz,na,nab,nagoya,name,navy,nba,nc,ne,nec,net,netbank,netflix,network,neustar,new,news,next,nextdirect,nexus,nf,nfl,ng,ngo,nhk,ni,nico,nike,nikon,ninja,nissan,nissay,nl,no,nokia,norton,now,nowruz,nowtv,nr,nra,nrw,ntt,nu,nyc,nz,obi,observer,office,okinawa,olayan,olayangroup,ollo,om,omega,one,ong,onion,onl,online,ooo,open,oracle,orange,org,organic,origins,osaka,otsuka,ott,ovh,pa,page,panasonic,paris,pars,partners,parts,party,pay,pccw,pe,pet,pf,pfizer,ph,pharmacy,phd,philips,phone,photo,photography,photos,physio,pics,pictet,pictures,pid,pin,ping,pink,pioneer,pizza,pk,pl,place,play,playstation,plumbing,plus,pm,pn,pnc,pohl,poker,politie,porn,post,pr,praxi,press,prime,pro,prod,productions,prof,progressive,promo,properties,property,protection,pru,prudential,ps,pt,pub,pw,pwc,py,qa,qpon,quebec,quest,racing,radio,re,read,realestate,realtor,realty,recipes,red,redumbrella,rehab,reise,reisen,reit,reliance,ren,rent,rentals,repair,report,republican,rest,restaurant,review,reviews,rexroth,rich,richardli,ricoh,ril,rio,rip,ro,rocks,rodeo,rogers,room,rs,rsvp,ru,rugby,ruhr,run,rw,rwe,ryukyu,sa,saarland,safe,safety,sakura,sale,salon,samsclub,samsung,sandvik,sandvikcoromant,sanofi,sap,sarl,sas,save,saxo,sb,sbi,sbs,sc,scb,schaeffler,schmidt,scholarships,school,schule,schwarz,science,scot,sd,se,search,seat,secure,security,seek,select,sener,services,seven,sew,sex,sexy,sfr,sg,sh,shangrila,sharp,shell,shia,shiksha,shoes,shop,shopping,shouji,show,si,silk,sina,singles,site,sj,sk,ski,skin,sky,skype,sl,sling,sm,smart,smile,sn,sncf,so,soccer,social,softbank,software,sohu,solar,solutions,song,sony,soy,spa,space,sport,spot,sr,srl,ss,st,stada,staples,star,statebank,statefarm,stc,stcgroup,stockholm,storage,store,stream,studio,study,style,su,sucks,supplies,supply,support,surf,surgery,suzuki,sv,swatch,swiss,sx,sy,sydney,systems,sz,tab,taipei,talk,taobao,target,tatamotors,tatar,tattoo,tax,taxi,tc,tci,td,tdk,team,tech,technology,tel,temasek,tennis,teva,tf,tg,th,thd,theater,theatre,tiaa,tickets,tienda,tips,tires,tirol,tj,tjmaxx,tjx,tk,tkmaxx,tl,tm,tmall,tn,to,today,tokyo,tools,top,toray,toshiba,total,tours,town,toyota,toys,tr,trade,trading,training,travel,travelers,travelersinsurance,trust,trv,tt,tube,tui,tunes,tushu,tv,tvs,tw,tz,ua,ubank,ubs,ug,uk,unicom,university,uno,uol,ups,us,uy,uz,va,vacations,vana,vanguard,vc,ve,vegas,ventures,verisign,versicherung,vet,vg,vi,viajes,video,vig,viking,villas,vin,vip,virgin,visa,vision,viva,vivo,vlaanderen,vn,vodka,volvo,vote,voting,voto,voyage,vu,wales,walmart,walter,wang,wanggou,watch,watches,weather,weatherchannel,web,webcam,weber,website,wed,wedding,weibo,weir,wf,whoswho,wien,wiki,williamhill,win,windows,wine,winners,wme,woodside,work,works,world,wow,ws,wtc,wtf,xbox,xerox,xihuan,xin,xxx,xyz,yachts,yahoo,yamaxun,yandex,ye,yodobashi,yoga,yokohama,you,youtube,yt,yun,za,zappos,zara,zero,zip,zm,zone,zuerich,zw".split(","));
 
-// Platform and distribution vendor ownership mapping (prevents app store links like apps.apple.com from being attached to unrelated programs)
 const PLATFORM_VENDOR_MAP = {
   "apple.com": ["apple"],
   "google.com": ["google"],
@@ -167,7 +386,12 @@ const PLATFORM_VENDOR_MAP = {
   "hackerone.com": ["hackerone"],
   "bugcrowd.com": ["bugcrowd"],
   "intigriti.com": ["intigriti"],
-  "yeswehack.com": ["yeswehack"]
+  "yeswehack.com": ["yeswehack"],
+  "immunefi.com": ["immunefi"],
+  "hackenproof.com": ["hackenproof"],
+  "cantina.xyz": ["cantina"],
+  "federacy.com": ["federacy"],
+  "standoff365.com": ["standoff365", "positive"]
 };
 
 function isAllowedVendorDomain(rootDomain, progName) {
@@ -175,7 +399,6 @@ function isAllowedVendorDomain(rootDomain, progName) {
   if (!allowedVendors) return true;
   if (!progName) return false;
   const lowerProg = String(progName).toLowerCase().trim();
-  // Reject marketplace app descriptions or tenant subdomains (e.g. "... for Atlassian", "... for Jira", "... for Google", or tenant hosts)
   if (lowerProg.includes(" for ") || lowerProg.includes(" plugin") || lowerProg.includes(" extension") || lowerProg.endsWith(".net") || lowerProg.endsWith(".io")) {
     return false;
   }
@@ -191,7 +414,6 @@ function getRootDomainAndOrg(hostOrWildcard) {
   const secondLast = parts[parts.length - 2];
   const last = parts[parts.length - 1];
 
-  // Prevent bare TLD or bare ccSLD (e.g. co.uk, com.br, biz.pl)
   if (parts.length === 2) {
     if (MULTI_PART_PREFIXES.has(parts[0]) || (last.length === 2 && MULTI_PART_PREFIXES.has(secondLast))) {
       return null;
@@ -223,21 +445,11 @@ function getRootDomainAndOrg(hostOrWildcard) {
   return { root, rawName };
 }
 
-function formatOrgName(raw) {
-  if (!raw || raw.length < 2) return null;
-  if (/^\d+$/.test(raw)) return null;
-  const lower = raw.toLowerCase();
-  if (MULTI_PART_PREFIXES.has(lower) || SHARED_INFRASTRUCTURE_ROOTS.has(lower)) return null;
-  if (["io", "ai", "app", "dev", "mil", "int", "arpa", "www", "null", "undefined", "localhost", "amazonaws", "cloudfront", "azureedge", "azurewebsites", "fastly", "akamai", "herokuapp", "github", "gitlab"].includes(lower)) return null;
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
 function cleanDomain(raw, progName = "") {
   if (!raw || typeof raw !== "string") return null;
   let s = raw.trim();
   s = s.replace(/\[.*?\]\((.*?)\)/g, "$1");
   s = s.replace(/\s*\(.*?\)\s*/g, "").trim();
-  // Reject strings containing whitespace (descriptions, SDK names, command line tools)
   if (/\s/.test(s)) return null;
 
   s = s.replace(/^[a-z]+:\/\//i, "");
@@ -247,11 +459,9 @@ function cleanDomain(raw, progName = "") {
   const isWildcard = s.startsWith("*.") || s.startsWith("*");
   s = s.replace(/^\*\.?/, "").replace(/\*+/g, "").toLowerCase().trim();
 
-  // Reject pure numeric IP fragments or CIDRs
   if (/^[\d.]+$/.test(s)) return null;
   if (!s.includes(".") || s.endsWith(".") || s.startsWith(".")) return null;
 
-  // Reject invalid label characters
   const parts = s.split(".");
   if (parts.length < 2) return null;
   for (const part of parts) {
@@ -259,44 +469,84 @@ function cleanDomain(raw, progName = "") {
     if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i.test(part)) return null;
   }
 
-  // Validate that the TLD is an authentic public top-level domain
   const tld = parts[parts.length - 1];
+  if (tld === "android" || tld === "ios") return null;
   if (!VALID_TLDS.has(tld)) return null;
-
   if (MULTI_PART_TLDS.has(s)) return null;
 
-  // Extract root/apex domain only (normalize subdomains to parent apex domain)
   const parsed = getRootDomainAndOrg(s);
   if (!parsed || !parsed.root) return null;
   const root = parsed.root.toLowerCase().trim();
 
-  // False positive defense: Never allow bare shared multi-tenant hosts as program domains
   if (SHARED_INFRASTRUCTURE_ROOTS.has(root)) return null;
-
-  // Prevent third-party app stores / vendor platforms from matching unrelated programs
   if (!isAllowedVendorDomain(root, progName)) return null;
 
   return isWildcard ? `*.${root}` : root;
 }
 
-function detectCountry(url, domains = []) {
+function detectCountry(url, domains = [], hintCode = "") {
+  if (hintCode) {
+    const hinted = countryFromCode(hintCode);
+    if (hinted && hinted.code !== "GL") return hinted;
+  }
+  const getHostCountry = (item) => {
+    if (!item || String(item).toLowerCase().startsWith("mailto:")) return null;
+    let host = "";
+    try { host = new URL(item).hostname.toLowerCase(); } catch (_) { host = String(item).toLowerCase().replace(/^\*\.?/, "").split("/")[0]; }
+    if (!host || PLATFORM_HOSTS.has(host.replace(/^www\./, ""))) return null;
+    const parts = host.split(".").filter(Boolean);
+    if (parts.length >= 2) {
+      const tld2 = parts.slice(-2).join(".");
+      const tld1 = parts.slice(-1)[0];
+      if (TLD_COUNTRY_MAP[tld2]) return TLD_COUNTRY_MAP[tld2];
+      if (TLD_COUNTRY_MAP[tld1]) return TLD_COUNTRY_MAP[tld1];
+    }
+    return null;
+  };
+
   try {
-    const list = [url, ...(domains || [])];
-    for (const item of list) {
-      if (!item) continue;
-      let host = "";
-      try {
-        host = new URL(item).hostname.toLowerCase();
-      } catch (_) {
-        host = item.toLowerCase();
+    const domList = Array.isArray(domains) ? domains : [];
+    const urlCountry = getHostCountry(url);
+    const distinctCountries = new Map();
+    const counts = new Map();
+    let genericCount = 0;
+
+    for (let i = 0; i < domList.length; i++) {
+      const c = getHostCountry(domList[i]);
+      if (!c) {
+        genericCount++;
+      } else {
+        distinctCountries.set(c.code, c);
+        counts.set(c.code, (counts.get(c.code) || 0) + 1);
       }
-      const parts = host.split(".");
-      if (parts.length >= 2) {
-        const tld2 = parts.slice(-2).join(".");
-        const tld1 = parts.slice(-1)[0];
-        if (TLD_COUNTRY_MAP[tld2]) return TLD_COUNTRY_MAP[tld2];
-        if (TLD_COUNTRY_MAP[tld1]) return TLD_COUNTRY_MAP[tld1];
+    }
+
+    const totalCcDomains = Array.from(counts.values()).reduce((a, b) => a + b, 0);
+
+    if (distinctCountries.size >= 3 && !distinctCountries.has("GOV") && (!urlCountry || urlCountry.code !== "GOV")) {
+      return { code: "GL", flag: "🌐", name: "Global / US" };
+    }
+
+    if (urlCountry) return urlCountry;
+
+    if (((genericCount >= 3 && totalCcDomains <= 1) || (genericCount >= 4 && genericCount > totalCcDomains * 3)) && !distinctCountries.has("GOV")) {
+      return { code: "GL", flag: "🌐", name: "Global / US" };
+    }
+
+    if (distinctCountries.size > 0) {
+      if (distinctCountries.has("GOV")) return distinctCountries.get("GOV");
+      const firstDomCountry = domList.length > 0 ? getHostCountry(domList[0]) : null;
+      if (firstDomCountry && counts.size === 1) return firstDomCountry;
+
+      let bestCode = null;
+      let bestCnt = 0;
+      for (const [code, cnt] of counts.entries()) {
+        if (cnt > bestCnt) {
+          bestCnt = cnt;
+          bestCode = code;
+        }
       }
+      if (bestCode) return distinctCountries.get(bestCode);
     }
   } catch (_) {}
   return { code: "GL", flag: "🌐", name: "Global / US" };
@@ -304,7 +554,7 @@ function detectCountry(url, domains = []) {
 
 function extractProgramTags(name, url, platform, domains, extra = {}) {
   const tags = new Set();
-  const text = `${name || ""} ${url || ""} ${platform || ""} ${(domains || []).join(" ")} ${JSON.stringify(extra)}`.toLowerCase();
+  const text = `${name || ""} ${url || ""} ${platform || ""} ${(domains || []).join(" ")} ${extra.swagDetails || ""}`.toLowerCase();
 
   if (extra.isSelfHosted || platform === "Self-Hosted") tags.add("self-hosted");
   if (extra.hasBounty) tags.add("bounty");
@@ -313,13 +563,17 @@ function extractProgramTags(name, url, platform, domains, extra = {}) {
   if (extra.hasSafeHarbor) tags.add("safe-harbor");
   if (extra.hasHallOfFame) tags.add("hall-of-fame");
   if (extra.hasSecurityTxt) tags.add("security.txt");
+  if (extra.isGov || isGovernmentDomain(url, domains)) {
+    tags.add("gov");
+    tags.add("government");
+  }
   if (extra.country) {
     tags.add(extra.country.code.toLowerCase());
     tags.add(extra.country.name.toLowerCase());
   }
 
   if (text.includes("api") || text.includes("rest") || text.includes("graphql")) tags.add("api");
-  if (text.includes("crypto") || text.includes("web3") || text.includes("token") || text.includes("blockchain") || text.includes("contract") || text.includes("wallet")) tags.add("crypto");
+  if (text.includes("crypto") || text.includes("web3") || text.includes("token") || text.includes("blockchain") || text.includes("contract") || text.includes("wallet") || text.includes("defi")) tags.add("crypto");
   if (text.includes("mobile") || text.includes("android") || text.includes("ios") || text.includes("apk")) tags.add("mobile");
   if (text.includes("cloud") || text.includes("aws") || text.includes("azure") || text.includes("gcp")) tags.add("cloud");
   if (text.includes("finance") || text.includes("bank") || text.includes("pay") || text.includes("fintech")) tags.add("fintech");
@@ -336,13 +590,27 @@ const FEED_SOURCES = {
   yeswehack: "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/master/data/yeswehack_data.json",
   bugcrowd: "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/master/data/bugcrowd_data.json",
   wildcards: "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/master/data/wildcards.txt",
-  domains: "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/master/data/domains.txt"
+  domains: "https://raw.githubusercontent.com/arkadiyt/bounty-targets-data/master/data/domains.txt",
+  lissyPlatform: "https://raw.githubusercontent.com/Lissy93/bug-bounties/main/platform-programs.yml",
+  lissyIndependent: "https://raw.githubusercontent.com/Lissy93/bug-bounties/main/independent-programs.yml",
+  safeHarbourAll: "https://raw.githubusercontent.com/trickest/safe-harbour/main/all.csv",
+  hackYourGov: "https://raw.githubusercontent.com/cablej/hack-your-government/master/README.md",
+  immunefiApi: "https://immunefi.com/public-api/bounties.json",
+  cantinaApi: "https://cantina.xyz/api/v0/bounties",
+  intigritiApi: "https://app.intigriti.com/api/core/public/programs",
+  yeswehackApi: "https://api.yeswehack.com/programs",
+  standoff365Api: "https://api.standoff365.com/api/bug-bounty/program",
+  hackenproofSitemap: "https://hackenproof.com/sitemap.xml"
 };
 
 const LOCAL_FEED_DIRS = [
+  "/tmp/bounty-data",
   "/tmp/bounty-data/data",
   "/tmp/bounty-data/diodb",
   "/tmp/bounty-data/projectdiscovery/dist",
+  "/tmp/bounty-data/lissy93",
+  "/tmp/bounty-data/safe-harbour",
+  "/tmp/bounty-data/hack-your-gov",
   "/tmp/bounty-targets-data/data"
 ];
 
@@ -351,28 +619,24 @@ function ensureLocalFeedCache() {
   try {
     const fs = require("fs");
     const { execSync } = require("child_process");
-    if (!fs.existsSync("/tmp/bounty-data/data/hackerone_data.json")) {
-      execSync("git clone --depth 1 https://github.com/arkadiyt/bounty-targets-data.git /tmp/bounty-data", {
-        stdio: "ignore",
-        timeout: 25000
-      });
-    }
-    if (!fs.existsSync("/tmp/bounty-data/diodb/program-list.json")) {
-      execSync("git clone --depth 1 https://github.com/disclose/diodb.git /tmp/bounty-data/diodb", {
-        stdio: "ignore",
-        timeout: 25000
-      });
-    }
-    if (!fs.existsSync("/tmp/bounty-data/projectdiscovery/dist/data.json")) {
-      execSync("git clone --depth 1 https://github.com/projectdiscovery/public-bugbounty-programs.git /tmp/bounty-data/projectdiscovery", {
-        stdio: "ignore",
-        timeout: 25000
-      });
-    }
+    const cloneIfMissing = (checkFile, repoUrl, destDir) => {
+      if (!fs.existsSync(checkFile)) {
+        execSync(`git clone --depth 1 ${repoUrl} ${destDir}`, {
+          stdio: "ignore",
+          timeout: 30000
+        });
+      }
+    };
+    cloneIfMissing("/tmp/bounty-data/data/hackerone_data.json", "https://github.com/arkadiyt/bounty-targets-data.git", "/tmp/bounty-data");
+    cloneIfMissing("/tmp/bounty-data/diodb/program-list.json", "https://github.com/disclose/diodb.git", "/tmp/bounty-data/diodb");
+    cloneIfMissing("/tmp/bounty-data/projectdiscovery/dist/data.json", "https://github.com/projectdiscovery/public-bugbounty-programs.git", "/tmp/bounty-data/projectdiscovery");
+    cloneIfMissing("/tmp/bounty-data/lissy93/platform-programs.yml", "https://github.com/Lissy93/bug-bounties.git", "/tmp/bounty-data/lissy93");
+    cloneIfMissing("/tmp/bounty-data/safe-harbour/all.csv", "https://github.com/trickest/safe-harbour.git", "/tmp/bounty-data/safe-harbour");
+    cloneIfMissing("/tmp/bounty-data/hack-your-gov/README.md", "https://github.com/cablej/hack-your-government.git", "/tmp/bounty-data/hack-your-gov");
   } catch (_) {}
 }
 
-async function fetchLiveFeedText(filename, url, timeoutMs = 25000) {
+async function fetchLiveFeedText(filename, url, timeoutMs = 20000) {
   if (typeof require !== "undefined" && filename) {
     try {
       const fs = require("fs");
@@ -386,25 +650,32 @@ async function fetchLiveFeedText(filename, url, timeoutMs = 25000) {
     } catch (_) {}
   }
 
-  const dynamicUrl = `${url}?_cb=${Date.now()}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(dynamicUrl, {
-      signal: controller.signal,
-      cache: "no-cache",
-      headers: { "User-Agent": "BountyRadar-Pro/2.0" }
-    });
-    clearTimeout(timer);
-    if (!res.ok) return "";
-    return await res.text();
-  } catch (_) {
-    clearTimeout(timer);
-    return "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const sep = url.includes("?") ? "&" : "?";
+    const dynamicUrl = `${url}${sep}_cb=${Date.now()}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(dynamicUrl, {
+        signal: controller.signal,
+        cache: "no-cache",
+        headers: { "User-Agent": "BountyRadar-Pro/2.0" }
+      });
+      if (!res.ok) {
+        clearTimeout(timer);
+        continue;
+      }
+      const txt = await res.text();
+      clearTimeout(timer);
+      return txt;
+    } catch (_) {
+      clearTimeout(timer);
+    }
   }
+  return "";
 }
 
-async function fetchLiveFeedJson(filename, url, timeoutMs = 25000) {
+async function fetchLiveFeedJson(filename, url, timeoutMs = 20000) {
   const text = await fetchLiveFeedText(filename, url, timeoutMs);
   if (!text) return null;
   try {
@@ -414,8 +685,9 @@ async function fetchLiveFeedJson(filename, url, timeoutMs = 25000) {
   }
 }
 
-async function fetchLiveFeed(url, timeoutMs = 25000) {
-  const dynamicUrl = `${url}?_cb=${Date.now()}`;
+async function fetchLiveFeed(url, timeoutMs = 20000) {
+  const sep = url.includes("?") ? "&" : "?";
+  const dynamicUrl = `${url}${sep}_cb=${Date.now()}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -432,47 +704,61 @@ async function fetchLiveFeed(url, timeoutMs = 25000) {
   }
 }
 
+function isTruthyFlag(v) {
+  if (v === true) return true;
+  if (typeof v === "string") {
+    const s = v.trim().toLowerCase();
+    return s === "yes" || s === "true" || s === "1" || s === "partial";
+  }
+  return false;
+}
+
 async function fetchDiscloseIO() {
   try {
     const list = await fetchLiveFeedJson("program-list.json", FEED_SOURCES.diodb);
     if (!Array.isArray(list)) return [];
 
     return list.map((p) => {
-      // Exclude dead or defunct policy URLs to eliminate false-positive links
-      if (String(p.policy_url_status || "").toLowerCase() === "dead") {
-        return null;
-      }
+      if (String(p.policy_url_status || "").toLowerCase() === "dead") return null;
       const rawUrl = p.policy_url || p.securitytxt_url || p.contact_url || "";
       const normUrl = normalizeUrl(rawUrl);
       if (!normUrl) return null;
       const plat = detectPlatform(normUrl);
-      const offersBounty = String(p.offers_bounty || "").toLowerCase() === "yes" || p.offers_bounty === true;
+      const offersBounty = isTruthyFlag(p.offers_bounty);
+      const hasSwag = isTruthyFlag(p.offers_swag);
       const pd = String(p.public_disclosure || "").toLowerCase();
       const isPrivate = pd === "nda" || pd === "no" || pd === "discretionary" ||
         (p.program_name || "").toLowerCase().includes("private") ||
         (normUrl || "").toLowerCase().includes("private");
       const hasSafeHarbor = ["full", "partial", "yes"].includes(String(p.safe_harbor || "").toLowerCase());
-      const hasHallOfFame = Boolean(p.hall_of_fame);
+      const hallOfFameUrl = (typeof p.hall_of_fame === "string" && p.hall_of_fame.startsWith("http")) ? p.hall_of_fame.trim() : "";
+      const hasHallOfFame = Boolean(hallOfFameUrl || p.hall_of_fame === true);
       const hasSecurityTxt = Boolean(p.securitytxt_url);
       const domains = [];
       const progName = p.program_name || "";
-      if (normUrl && plat === "Self-Hosted") {
+
+      for (const candidateUrl of [normUrl, p.securitytxt_url]) {
+        if (!candidateUrl || String(candidateUrl).startsWith("mailto:")) continue;
         try {
-          const host = new URL(normUrl).hostname;
-          const c = cleanDomain(host, progName);
-          if (c && !domains.includes(c)) domains.push(c);
+          const host = new URL(candidateUrl).hostname;
+          if (!PLATFORM_HOSTS.has(host.replace(/^www\./, "").toLowerCase())) {
+            const c = cleanDomain(host, progName);
+            if (c && !domains.includes(c)) domains.push(c);
+          }
         } catch (_) {}
       }
 
+      const isGov = isGovernmentDomain(normUrl, domains);
       const country = detectCountry(normUrl, domains);
       const tags = extractProgramTags(p.program_name, normUrl, plat, domains, {
         isSelfHosted: plat === "Self-Hosted",
         hasBounty: offersBounty,
-        hasSwag: Boolean(p.offers_swag),
+        hasSwag,
         isPrivate,
         hasSafeHarbor,
         hasHallOfFame,
         hasSecurityTxt,
+        isGov,
         country
       });
 
@@ -483,11 +769,13 @@ async function fetchDiscloseIO() {
         platform: plat,
         isSelfHosted: plat === "Self-Hosted",
         hasBounty: offersBounty,
-        hasSwag: Boolean(p.offers_swag),
+        hasSwag,
         isPrivate,
         hasSafeHarbor,
         hasHallOfFame,
+        hallOfFameUrl: hallOfFameUrl || undefined,
         hasSecurityTxt,
+        isGov,
         country,
         tags,
         maxReward: null,
@@ -520,9 +808,7 @@ async function fetchHackerOne() {
         for (const t of p.targets.in_scope) {
           if (t.asset_type && invalidH1Types.has(t.asset_type)) continue;
           const c = cleanDomain(t.asset_identifier, progName);
-          if (c && !domains.includes(c)) {
-            domains.push(c);
-          }
+          if (c && !domains.includes(c)) domains.push(c);
         }
       }
       const isPrivate = (p.name || "").toLowerCase().includes("private") ||
@@ -530,12 +816,16 @@ async function fetchHackerOne() {
         normUrl.toLowerCase().includes("private");
       const hasBounty = Boolean(p.offers_bounties);
       const hasSwag = Boolean(p.offers_swag);
+      const hasHallOfFame = Boolean(p.offers_thanks || (!hasBounty && !hasSwag));
+      const isGov = isGovernmentDomain(normUrl, domains);
       const country = detectCountry(normUrl, domains);
       const tags = extractProgramTags(p.name || handle, normUrl, "HackerOne", domains, {
         isSelfHosted: false,
         hasBounty,
         hasSwag,
         isPrivate,
+        hasHallOfFame,
+        isGov,
         country
       });
 
@@ -548,6 +838,8 @@ async function fetchHackerOne() {
         hasBounty,
         hasSwag,
         isPrivate,
+        hasHallOfFame,
+        isGov,
         country,
         tags,
         maxReward: null,
@@ -577,17 +869,17 @@ async function fetchProjectDiscovery() {
       if (Array.isArray(p.domains)) {
         for (const d of p.domains) {
           const c = cleanDomain(d, progName);
-          if (c && !domains.includes(c)) {
-            domains.push(c);
-          }
+          if (c && !domains.includes(c)) domains.push(c);
         }
       }
+      const isGov = isGovernmentDomain(normUrl, domains);
       const country = detectCountry(normUrl, domains);
       const tags = extractProgramTags(p.name, normUrl, plat, domains, {
         isSelfHosted: plat === "Self-Hosted",
         hasBounty,
         hasSwag,
         isPrivate,
+        isGov,
         country
       });
 
@@ -600,6 +892,7 @@ async function fetchProjectDiscovery() {
         hasBounty,
         hasSwag,
         isPrivate,
+        isGov,
         country,
         tags,
         maxReward: null,
@@ -614,58 +907,92 @@ async function fetchProjectDiscovery() {
 }
 
 async function fetchIntigriti() {
+  const out = [];
   try {
     const list = await fetchLiveFeedJson("intigriti_data.json", FEED_SOURCES.intigriti);
-    if (!Array.isArray(list)) return [];
-
-    return list.map((p) => {
-      const normUrl = normalizeUrl(p.url);
-      const progName = p.name || "";
-      const domains = [];
-      if (p.targets && Array.isArray(p.targets.in_scope)) {
-        const invalidIntiTypes = new Set(["ios", "android", "device", "iprange"]);
-        for (const t of p.targets.in_scope) {
-          if (t.type && invalidIntiTypes.has(String(t.type).toLowerCase())) continue;
-          if (t.endpoint && t.endpoint !== "all") {
-            const c = cleanDomain(t.endpoint, progName);
-            if (c && !domains.includes(c)) {
-              domains.push(c);
+    if (Array.isArray(list)) {
+      for (const p of list) {
+        const normUrl = normalizeUrl(p.url);
+        const progName = p.name || "";
+        const domains = [];
+        if (p.targets && Array.isArray(p.targets.in_scope)) {
+          const invalidIntiTypes = new Set(["ios", "android", "device", "iprange"]);
+          for (const t of p.targets.in_scope) {
+            if (t.type && invalidIntiTypes.has(String(t.type).toLowerCase())) continue;
+            if (t.endpoint && t.endpoint !== "all") {
+              const c = cleanDomain(t.endpoint, progName);
+              if (c && !domains.includes(c)) domains.push(c);
             }
           }
         }
-      }
-      const maxVal = p.max_bounty?.value;
-      const hasBounty = typeof maxVal === "number" && maxVal > 0;
-      const isPrivate = (p.name || "").toLowerCase().includes("private") || normUrl.toLowerCase().includes("private");
-      const country = detectCountry(normUrl, domains);
-      const tags = extractProgramTags(p.name, normUrl, "Intigriti", domains, {
-        isSelfHosted: false,
-        hasBounty,
-        hasSwag: false,
-        isPrivate,
-        country
-      });
+        const maxVal = p.max_bounty?.value;
+        const hasBounty = typeof maxVal === "number" && maxVal > 0;
+        const isPrivate = (p.name || "").toLowerCase().includes("private") || normUrl.toLowerCase().includes("private");
+        const isGov = isGovernmentDomain(normUrl, domains);
+        const country = detectCountry(normUrl, domains);
+        const tags = extractProgramTags(p.name, normUrl, "Intigriti", domains, {
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag: false,
+          isPrivate,
+          isGov,
+          country
+        });
 
-      return {
-        id: normUrl || p.name,
-        name: p.name,
-        url: normUrl,
-        platform: "Intigriti",
-        isSelfHosted: false,
-        hasBounty,
-        hasSwag: false,
-        isPrivate,
-        country,
-        tags,
-        maxReward: hasBounty ? `${maxVal} ${p.max_bounty?.currency || "EUR"}` : null,
-        domains,
-        favicon: getFavicon(normUrl)
-      };
-    });
-  } catch (err) {
-    console.warn("Failed to fetch Intigriti feed:", err);
-    return [];
-  }
+        out.push({
+          id: normUrl || p.name,
+          name: p.name,
+          url: normUrl,
+          platform: "Intigriti",
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag: false,
+          isPrivate,
+          isGov,
+          country,
+          tags,
+          maxReward: hasBounty ? `${maxVal} ${p.max_bounty?.currency || "EUR"}` : null,
+          domains,
+          favicon: getFavicon(normUrl)
+        });
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const live = await fetchLiveFeedJson(null, FEED_SOURCES.intigritiApi, 12000);
+    if (Array.isArray(live)) {
+      for (const p of live) {
+        if (!p || p.status !== 3 || !p.companyHandle || !p.handle) continue;
+        const normUrl = `https://www.intigriti.com/programs/${p.companyHandle}/${p.handle}/detail`;
+        const maxVal = p.maxBounty?.value || 0;
+        const hasBounty = typeof maxVal === "number" && maxVal > 0;
+        const desc = (p.description || "").toLowerCase();
+        const hasSwag = desc.includes("swag") || desc.includes("t-shirt");
+        const hasHallOfFame = desc.includes("hall of fame") || desc.includes("acknowledg");
+        const country = detectCountry(normUrl, []);
+        const name = p.name || p.companyName;
+        out.push({
+          id: normUrl,
+          name,
+          url: normUrl,
+          platform: "Intigriti",
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag,
+          hasHallOfFame,
+          isPrivate: p.confidentialityLevel !== 2,
+          country,
+          tags: extractProgramTags(name, normUrl, "Intigriti", [], { hasBounty, hasSwag, hasHallOfFame, country }),
+          maxReward: hasBounty ? `${maxVal} ${p.maxBounty?.currency || "EUR"}` : null,
+          domains: [],
+          favicon: getFavicon(normUrl)
+        });
+      }
+    }
+  } catch (_) {}
+
+  return out;
 }
 
 async function fetchBugcrowd() {
@@ -684,19 +1011,19 @@ async function fetchBugcrowd() {
           if (t.category && invalidBcTypes.has(String(t.category).toLowerCase())) continue;
           const target = t.target || t.uri || "";
           const c = cleanDomain(target, progName);
-          if (c && !domains.includes(c)) {
-            domains.push(c);
-          }
+          if (c && !domains.includes(c)) domains.push(c);
         }
       }
       const hasBounty = typeof p.max_payout === "number" && p.max_payout > 0;
       const isPrivate = (p.name || "").toLowerCase().includes("private") || normUrl.toLowerCase().includes("private");
+      const isGov = isGovernmentDomain(normUrl, domains);
       const country = detectCountry(normUrl, domains);
       const tags = extractProgramTags(p.name, normUrl, "Bugcrowd", domains, {
         isSelfHosted: false,
         hasBounty,
         hasSwag: false,
         isPrivate,
+        isGov,
         country
       });
 
@@ -709,6 +1036,7 @@ async function fetchBugcrowd() {
         hasBounty,
         hasSwag: false,
         isPrivate,
+        isGov,
         country,
         tags,
         maxReward: hasBounty ? `$${p.max_payout}` : null,
@@ -723,54 +1051,545 @@ async function fetchBugcrowd() {
 }
 
 async function fetchYesWeHack() {
+  const out = [];
   try {
     const list = await fetchLiveFeedJson("yeswehack_data.json", FEED_SOURCES.yeswehack);
-    if (!Array.isArray(list)) return [];
-
-    return list.map((p) => {
-      const normUrl = normalizeUrl(p.url || `https://yeswehack.com/programs/${p.id}`);
-      const progName = p.name || "";
-      const domains = [];
-      if (p.targets && Array.isArray(p.targets.in_scope)) {
-        const invalidYwhTypes = new Set(["mobile-application-ios", "mobile-application-android", "mobile-application", "challenge"]);
-        for (const t of p.targets.in_scope) {
-          if (t.type && invalidYwhTypes.has(String(t.type).toLowerCase())) continue;
-          const c = cleanDomain(t.target, progName);
-          if (c && !domains.includes(c)) {
-            domains.push(c);
+    if (Array.isArray(list)) {
+      for (const p of list) {
+        const normUrl = normalizeUrl(p.url || `https://yeswehack.com/programs/${p.id}`);
+        const progName = p.name || "";
+        const domains = [];
+        if (p.targets && Array.isArray(p.targets.in_scope)) {
+          const invalidYwhTypes = new Set(["mobile-application-ios", "mobile-application-android", "mobile-application", "challenge"]);
+          for (const t of p.targets.in_scope) {
+            if (t.type && invalidYwhTypes.has(String(t.type).toLowerCase())) continue;
+            const c = cleanDomain(t.target, progName);
+            if (c && !domains.includes(c)) domains.push(c);
           }
         }
-      }
-      const hasBounty = typeof p.max_bounty === "number" && p.max_bounty > 0;
-      const hasSwag = false;
-      const isPrivate = (p.name || "").toLowerCase().includes("private") || normUrl.toLowerCase().includes("private");
-      const country = detectCountry(normUrl, domains);
-      const tags = extractProgramTags(p.name, normUrl, "YesWeHack", domains, {
-        isSelfHosted: false,
-        hasBounty,
-        hasSwag,
-        isPrivate,
-        country
-      });
+        const hasBounty = typeof p.max_bounty === "number" && p.max_bounty > 0;
+        const hasSwag = Boolean(p.gift);
+        const hasHallOfFame = Boolean(p.hall_of_fame);
+        const isPrivate = (p.name || "").toLowerCase().includes("private") || normUrl.toLowerCase().includes("private");
+        const isGov = isGovernmentDomain(normUrl, domains);
+        const country = detectCountry(normUrl, domains, p.country || "");
+        const tags = extractProgramTags(p.name, normUrl, "YesWeHack", domains, {
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag,
+          hasHallOfFame,
+          isPrivate,
+          isGov,
+          country
+        });
 
+        out.push({
+          id: normUrl || p.name,
+          name: p.name,
+          url: normUrl,
+          platform: "YesWeHack",
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag,
+          hasHallOfFame,
+          isPrivate,
+          isGov,
+          country,
+          tags,
+          maxReward: hasBounty ? `€${p.max_bounty}` : null,
+          domains,
+          favicon: getFavicon(normUrl)
+        });
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const page1 = await fetchLiveFeedJson(null, `${FEED_SOURCES.yeswehackApi}?page=1&resultsPerPage=50`, 10000);
+    if (page1 && Array.isArray(page1.items)) {
+      const items = [...page1.items];
+      const nbPages = Math.min(5, page1.pagination?.nb_pages || 1);
+      for (let pNum = 2; pNum <= nbPages; pNum++) {
+        const nextP = await fetchLiveFeedJson(null, `${FEED_SOURCES.yeswehackApi}?page=${pNum}&resultsPerPage=50`, 8000);
+        if (nextP && Array.isArray(nextP.items)) items.push(...nextP.items);
+      }
+      for (const raw of items) {
+        if (!raw || !raw.slug || raw.disabled || raw.archived) continue;
+        const normUrl = `https://yeswehack.com/programs/${raw.slug}`;
+        const hasBounty = Boolean(raw.bounty) || (raw.bounty_reward_max > 0);
+        const hasSwag = Boolean(raw.gift);
+        const hasHallOfFame = Boolean(raw.hall_of_fame);
+        const country = detectCountry(normUrl, [], raw.country || "");
+        const name = raw.title || raw.slug;
+        out.push({
+          id: normUrl,
+          name,
+          url: normUrl,
+          platform: "YesWeHack",
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag,
+          hasHallOfFame,
+          isPrivate: !raw.public,
+          country,
+          tags: extractProgramTags(name, normUrl, "YesWeHack", [], { hasBounty, hasSwag, hasHallOfFame, country }),
+          maxReward: raw.bounty_reward_max > 0 ? `€${raw.bounty_reward_max}` : null,
+          domains: [],
+          favicon: getFavicon(normUrl)
+        });
+      }
+    }
+  } catch (_) {}
+
+  return out;
+}
+
+async function fetchImmunefiLive() {
+  try {
+    const list = await fetchLiveFeedJson(null, FEED_SOURCES.immunefiApi, 15000);
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(p => p && !p.isPaused && p.project)
+      .map(p => {
+        const slug = p.slug || p.id;
+        const url = slug ? `https://immunefi.com/bug-bounty/${slug}/information/` : "https://immunefi.com/explore/";
+        const name = p.project || slug;
+        const domains = [];
+        if (p.websiteUrl) {
+          const c = cleanDomain(p.websiteUrl, name);
+          if (c) domains.push(c);
+        }
+        if (Array.isArray(p.assets)) {
+          for (const a of p.assets) {
+            if (a && a.url && !a.url.includes("etherscan.io") && !a.url.includes("github.com")) {
+              const c = cleanDomain(a.url, name);
+              if (c && !domains.includes(c)) domains.push(c);
+            }
+          }
+        }
+        const maxBounty = typeof p.maxBounty === "number" ? p.maxBounty : 0;
+        const hasBounty = maxBounty > 0;
+        const country = detectCountry(url, domains);
+        return {
+          id: url,
+          name,
+          url,
+          platform: "Immunefi",
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag: false,
+          hasSafeHarbor: Boolean(p.immunefiStandard),
+          isPrivate: Boolean(p.inviteOnly),
+          country,
+          tags: extractProgramTags(name, url, "Immunefi", domains, { hasBounty, hasSafeHarbor: true, country }).concat(["crypto"]),
+          maxReward: hasBounty ? `$${maxBounty}` : null,
+          domains: domains.slice(0, 80),
+          favicon: getFavicon(url)
+        };
+      });
+  } catch (_) {
+    return [];
+  }
+}
+
+async function fetchCantinaLive() {
+  try {
+    const list = await fetchLiveFeedJson(null, FEED_SOURCES.cantinaApi, 12000);
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(c => c && c.status === "live")
+      .map(c => {
+        const url = c.url || `https://cantina.xyz/bounties/${c.id}`;
+        const name = c.name || c.company?.name || "Cantina Program";
+        const domains = [];
+        if (c.company?.website) {
+          const cd = cleanDomain(c.company.website, name);
+          if (cd) domains.push(cd);
+        }
+        const pot = typeof c.totalRewardPot === "number" ? c.totalRewardPot : 0;
+        const cur = c.currencyCode || "USDC";
+        const country = detectCountry(url, domains);
+        return {
+          id: url,
+          name,
+          url,
+          platform: "Cantina",
+          isSelfHosted: false,
+          hasBounty: true,
+          hasSwag: false,
+          hasSafeHarbor: true,
+          isPrivate: c.kind === "private_bounty",
+          country,
+          tags: extractProgramTags(name, url, "Cantina", domains, { hasBounty: true, hasSafeHarbor: true, country }).concat(["crypto"]),
+          maxReward: pot > 0 ? `${pot} ${cur}` : null,
+          domains,
+          favicon: getFavicon(url)
+        };
+      });
+  } catch (_) {
+    return [];
+  }
+}
+
+async function fetchStandoff365Live() {
+  try {
+    const first = await fetchLiveFeedJson(null, `${FEED_SOURCES.standoff365Api}?page=1`, 10000);
+    if (!first || !Array.isArray(first.items)) return [];
+    const items = [...first.items];
+    const totalPages = Math.min(25, first.total || 1);
+    const pages = [];
+    for (let p = 2; p <= totalPages; p++) pages.push(p);
+
+    await Promise.all(pages.map(async (pNum) => {
+      try {
+        const d = await fetchLiveFeedJson(null, `${FEED_SOURCES.standoff365Api}?page=${pNum}`, 8000);
+        if (d && Array.isArray(d.items)) items.push(...d.items);
+      } catch (_) {}
+    }));
+
+    return items
+      .filter(item => item && !item.archivedAt && !item.finished && item.slug)
+      .map(item => {
+        const url = `https://bugbounty.standoff365.com/programs/${item.slug}`;
+        const name = item.name || item.vendorName || item.slug;
+        const hasBounty = item.rewardKind === "money" || item.rewardKind === "cash";
+        const desc = `${item.shortDescription || ""} ${item.description || ""}`.toLowerCase();
+        const hasHallOfFame = desc.includes("зал славы") || desc.includes("hall of fame") || !hasBounty;
+        const hasSwag = desc.includes("мерч") || desc.includes("swag");
+        const country = countryFromCode("RU");
+        return {
+          id: url,
+          name,
+          url,
+          platform: "Standoff365",
+          isSelfHosted: false,
+          hasBounty,
+          hasSwag,
+          hasHallOfFame,
+          hasSafeHarbor: true,
+          isPrivate: item.visibility !== "public",
+          country,
+          tags: extractProgramTags(name, url, "Standoff365", [], { hasBounty, hasSwag, hasHallOfFame, country }),
+          maxReward: null,
+          domains: [],
+          favicon: getFavicon(url)
+        };
+      });
+  } catch (_) {
+    return [];
+  }
+}
+
+async function fetchHackenProofLive() {
+  try {
+    const xml = await fetchLiveFeedText(null, FEED_SOURCES.hackenproofSitemap, 12000);
+    if (!xml) return [];
+    const urls = Array.from(new Set(xml.match(/https:\/\/hackenproof\.com\/programs\/[a-zA-Z0-9_-]+/g) || []));
+    return urls.map(u => {
+      const slug = u.split("/programs/")[1] || "";
+      const name = slug.split("-").filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+      if (!name || name.length < 2) return null;
       return {
-        id: normUrl || p.name,
-        name: p.name,
-        url: normUrl,
-        platform: "YesWeHack",
+        id: u,
+        name,
+        url: u,
+        platform: "HackenProof",
         isSelfHosted: false,
+        hasBounty: true,
+        hasSwag: false,
+        hasSafeHarbor: true,
+        isPrivate: false,
+        country: { code: "GL", flag: "🌐", name: "Global / US" },
+        tags: ["bounty", "crypto", "safe-harbor"],
+        maxReward: null,
+        domains: [],
+        favicon: getFavicon(u)
+      };
+    }).filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+
+function parseLissyYamlSimple(yamlText) {
+  if (!yamlText) return [];
+  const items = [];
+  const lines = yamlText.split(/\r?\n/);
+  let current = null;
+  let currentKey = null;
+  let inBlock = false;
+  let blockIndent = 0;
+
+  const unq = (s) => {
+    const t = s.trim();
+    if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith('"') && t.endsWith('"'))) return t.slice(1, -1);
+    return t;
+  };
+
+  for (const rawLine of lines) {
+    if (!rawLine.trim() || rawLine.trim().startsWith("#")) continue;
+    const indent = rawLine.search(/\S/);
+    const trimmed = rawLine.trim();
+    if (inBlock) {
+      if (indent >= blockIndent) continue;
+      inBlock = false;
+    }
+    if (trimmed.startsWith("- company:")) {
+      if (current) items.push(current);
+      current = { company: unq(trimmed.slice("- company:".length)) };
+      currentKey = null;
+      continue;
+    }
+    if (!current) continue;
+    if (indent >= 2 && trimmed.startsWith("- ") && currentKey) {
+      if (!Array.isArray(current[currentKey])) current[currentKey] = [];
+      current[currentKey].push(unq(trimmed.slice(2)));
+      continue;
+    }
+    const km = rawLine.match(/^\s{2,4}([a-zA-Z0-9_]+):(.*)$/);
+    if (km) {
+      const k = km[1];
+      const rest = km[2].trim();
+      currentKey = k;
+      if (rest === "|-" || rest === "|" || rest === ">-" || rest === ">") {
+        inBlock = true;
+        blockIndent = indent + 2;
+      } else if (rest === "" || rest === "[]") {
+        current[k] = [];
+      } else {
+        current[k] = unq(rest);
+      }
+    }
+  }
+  if (current) items.push(current);
+  return items;
+}
+
+async function fetchLissy93() {
+  try {
+    const [platText, indText] = await Promise.all([
+      fetchLiveFeedText("platform-programs.yml", FEED_SOURCES.lissyPlatform, 20000),
+      fetchLiveFeedText("independent-programs.yml", FEED_SOURCES.lissyIndependent, 20000)
+    ]);
+    const entries = [...parseLissyYamlSimple(platText), ...parseLissyYamlSimple(indText)];
+    const out = [];
+    for (const raw of entries) {
+      if (!raw || !raw.company || !raw.url) continue;
+      const st = String(raw.status || "").toLowerCase();
+      if (st === "inactive" || st === "closed" || st === "dead") continue;
+      const url = normalizeUrl(raw.url);
+      if (!url || url.startsWith("mailto:")) continue;
+
+      const plat = detectPlatform(url);
+      const rewardsArr = Array.isArray(raw.rewards) ? raw.rewards.map(r => String(r).toLowerCase()) : [];
+      const hasBounty = rewardsArr.some(r => r.includes("bounty")) || String(raw.program_type || "").toLowerCase() === "bounty" || parseFloat(raw.max_payout) > 0;
+      const hasSwag = rewardsArr.some(r => r.includes("swag")) || Boolean(raw.swag_details);
+      const hallOfFameUrl = (raw.hall_of_fame_url && String(raw.hall_of_fame_url).startsWith("http")) ? String(raw.hall_of_fame_url).trim() : "";
+      const hasHallOfFame = rewardsArr.some(r => r.includes("recognition") || r.includes("hall")) || Boolean(hallOfFameUrl);
+      const domRaw = [];
+      if (Array.isArray(raw.domains)) domRaw.push(...raw.domains);
+      if (Array.isArray(raw.scope)) domRaw.push(...raw.scope);
+      if (plat === "Self-Hosted") {
+        try {
+          const h = new URL(url).hostname;
+          if (!PLATFORM_HOSTS.has(h.replace(/^www\./, "").toLowerCase())) domRaw.push(h);
+        } catch (_) {}
+      }
+      const domains = Array.from(new Set(domRaw.map(d => cleanDomain(d, raw.company)).filter(Boolean)));
+      const isGov = isGovernmentDomain(url, domains);
+      const country = detectCountry(url, domains);
+      const maxNum = parseFloat(raw.max_payout);
+      const maxReward = !isNaN(maxNum) && maxNum > 0 ? `${maxNum} ${(raw.currency || "USD").toUpperCase()}` : null;
+      const hasSafeHarbor = ["full", "partial", "yes", "true"].includes(String(raw.safe_harbor || "").toLowerCase());
+      const swagDetails = raw.swag_details ? String(raw.swag_details).trim() : undefined;
+
+      out.push({
+        id: url,
+        name: raw.company.trim(),
+        url,
+        platform: plat,
+        isSelfHosted: plat === "Self-Hosted",
         hasBounty,
         hasSwag,
-        isPrivate,
+        swagDetails,
+        hasHallOfFame,
+        hallOfFameUrl: hallOfFameUrl || undefined,
+        hasSafeHarbor,
+        isPrivate: false,
+        isGov,
         country,
-        tags,
-        maxReward: hasBounty ? `€${p.max_bounty}` : null,
+        tags: extractProgramTags(raw.company, url, plat, domains, {
+          isSelfHosted: plat === "Self-Hosted",
+          hasBounty,
+          hasSwag,
+          hasHallOfFame,
+          hasSafeHarbor,
+          isGov,
+          country,
+          swagDetails
+        }),
+        maxReward,
+        domains: domains.slice(0, 150),
+        favicon: getFavicon(url)
+      });
+    }
+    return out;
+  } catch (_) {
+    return [];
+  }
+}
+
+function parseCsvSimple(csvText) {
+  const rows = [];
+  if (!csvText) return rows;
+  let row = [], field = "", inQ = false;
+  for (let i = 0; i < csvText.length; i++) {
+    const ch = csvText[i], nx = csvText[i + 1];
+    if (inQ) {
+      if (ch === '"' && nx === '"') { field += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else field += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === ",") { row.push(field); field = ""; }
+      else if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+      else if (ch !== "\r") field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+async function fetchSafeHarbourWorld() {
+  try {
+    const csvText = await fetchLiveFeedText("all.csv", FEED_SOURCES.safeHarbourAll, 20000);
+    if (!csvText) return [];
+    const rows = parseCsvSimple(csvText);
+    const out = [];
+    const firstUrl = (s) => {
+      const m = String(s || "").match(/https?:\/\/[^\s,;"'<>]+/i);
+      return m ? normalizeUrl(m[0]) : "";
+    };
+
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || r.length < 4) continue;
+      const cleanedHost = cleanDomain(r[0] || "", r[0] || "");
+      if (!cleanedHost) continue;
+      const apex = cleanedHost.replace(/^\*\./, "");
+      if (SHARED_INFRASTRUCTURE_ROOTS.has(apex) || PLATFORM_HOSTS.has(apex)) continue;
+
+      const policyUrl = firstUrl(r[6]) || firstUrl(r[1]);
+      const secUrl = firstUrl(r[3]) || `https://${apex}/.well-known/security.txt`;
+      const programUrl = policyUrl || secUrl;
+      const hofUrl = firstUrl(r[4]);
+      const hasHallOfFame = Boolean(hofUrl);
+      const email = (r[2] || "").trim();
+      if (!email && !policyUrl && !hasHallOfFame) continue;
+
+      const plat = detectPlatform(programUrl);
+      const isGov = isGovernmentDomain(programUrl, [apex]);
+      const country = detectCountry(programUrl, [apex]);
+      const rawComp = apex.split(".")[0];
+      const name = rawComp.length >= 2 ? `${rawComp.charAt(0).toUpperCase() + rawComp.slice(1)} (${apex})` : apex;
+
+      out.push({
+        id: programUrl,
+        name,
+        url: programUrl,
+        platform: plat,
+        isSelfHosted: plat === "Self-Hosted",
+        hasBounty: false,
+        hasSwag: false,
+        hasHallOfFame,
+        hallOfFameUrl: hofUrl || undefined,
+        hasSafeHarbor: true,
+        hasSecurityTxt: true,
+        isSecurityTxt: true,
+        isPrivate: false,
+        isGov,
+        country,
+        tags: extractProgramTags(name, programUrl, plat, [apex], {
+          isSelfHosted: plat === "Self-Hosted",
+          hasHallOfFame,
+          hasSafeHarbor: true,
+          hasSecurityTxt: true,
+          isGov,
+          country
+        }),
+        maxReward: null,
+        domains: [apex],
+        favicon: getFavicon(`https://${apex}`)
+      });
+    }
+    return out;
+  } catch (_) {
+    return [];
+  }
+}
+
+async function fetchHackYourGov() {
+  try {
+    const md = await fetchLiveFeedText("hack-your-gov/README.md", FEED_SOURCES.hackYourGov, 12000);
+    if (!md) return [];
+    const out = [];
+    for (const line of md.split(/\r?\n/)) {
+      if (!line.includes("|") || !line.includes("http")) continue;
+      let cols = line.split("|").map(c => c.trim());
+      if (cols[0] === "") cols.shift();
+      if (cols.length > 0 && cols[cols.length - 1] === "") cols.pop();
+      if (cols.length < 4 || cols[0].toLowerCase() === "organization" || cols[0].startsWith("---")) continue;
+
+      const org = cols[0].replace(/\[([^\]]+)\]\([^\)]+\)/g, "$1").trim();
+      const typeStr = (cols[1] || "").toLowerCase();
+      const rewStr = (cols[2] || "").trim();
+      const lm = cols[3].match(/https?:\/\/[^\s\)\]]+/);
+      if (!org || !lm) continue;
+
+      const url = normalizeUrl(lm[0]);
+      if (!url) continue;
+      const plat = detectPlatform(url);
+      const hasBounty = typeStr.includes("bounty") || /[\$€£₹]\d+/.test(rewStr);
+      const notes = (cols[4] || "").toLowerCase();
+      const hasHallOfFame = notes.includes("hall of fame") || notes.includes("acknowledg");
+      const hasSafeHarbor = notes.includes("safe harbor");
+      const domains = [];
+      if (plat === "Self-Hosted") {
+        try {
+          const c = cleanDomain(new URL(url).hostname, org);
+          if (c) domains.push(c);
+        } catch (_) {}
+      }
+      const country = detectCountry(url, domains);
+
+      out.push({
+        id: url,
+        name: org,
+        url,
+        platform: plat,
+        isSelfHosted: plat === "Self-Hosted",
+        hasBounty,
+        hasSwag: false,
+        hasHallOfFame,
+        hasSafeHarbor,
+        isPrivate: false,
+        isGov: true,
+        country,
+        tags: extractProgramTags(org, url, plat, domains, {
+          isSelfHosted: plat === "Self-Hosted",
+          hasBounty,
+          hasHallOfFame,
+          hasSafeHarbor,
+          isGov: true,
+          country
+        }),
+        maxReward: hasBounty && /[\$€£₹]\d+/.test(rewStr) ? rewStr : null,
         domains,
-        favicon: getFavicon(normUrl)
-      };
-    });
-  } catch (err) {
-    console.warn("Failed to fetch YesWeHack feed:", err);
+        favicon: getFavicon(url)
+      });
+    }
+    return out;
+  } catch (_) {
     return [];
   }
 }
@@ -784,15 +1603,22 @@ async function fetchAllFeeds() {
     fetchIntigriti(),
     fetchBugcrowd(),
     fetchYesWeHack(),
+    fetchImmunefiLive(),
+    fetchCantinaLive(),
+    fetchStandoff365Live(),
+    fetchHackenProofLive(),
+    fetchLissy93(),
+    fetchSafeHarbourWorld(),
+    fetchHackYourGov(),
     fetchLiveFeedText("wildcards.txt", FEED_SOURCES.wildcards),
     fetchLiveFeedText("domains.txt", FEED_SOURCES.domains)
   ]);
 
   const map = new Map();
   const domainIndex = new Map();
+  const programFeedCount = 13;
 
-  // Ingest base programs (first 6 sources)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < programFeedCount; i++) {
     const res = results[i];
     if (res.status === "fulfilled" && Array.isArray(res.value)) {
       for (const item of res.value) {
@@ -802,36 +1628,39 @@ async function fetchAllFeeds() {
           map.set(key, item);
         } else {
           const existing = map.get(key);
+          const isDomLike = (s) => /\.[a-z]{2,}$/i.test((s || "").trim()) || /\([a-z0-9.-]+\.[a-z]{2,}\)$/i.test((s || "").trim());
+          if (isDomLike(existing.name) && item.name && !isDomLike(item.name)) {
+            existing.name = item.name;
+          }
           if (!existing.maxReward && item.maxReward) existing.maxReward = item.maxReward;
           if (!existing.hasBounty && item.hasBounty) existing.hasBounty = true;
+          if (item.hasSwag) existing.hasSwag = true;
+          if (item.swagDetails && !existing.swagDetails) existing.swagDetails = item.swagDetails;
           if (item.isPrivate) existing.isPrivate = true;
           if (item.hasSafeHarbor) existing.hasSafeHarbor = true;
           if (item.hasHallOfFame) existing.hasHallOfFame = true;
+          if (item.hallOfFameUrl && !existing.hallOfFameUrl) existing.hallOfFameUrl = item.hallOfFameUrl;
           if (item.hasSecurityTxt) existing.hasSecurityTxt = true;
+          if (item.isSecurityTxt) existing.isSecurityTxt = true;
+          if (item.isGov) existing.isGov = true;
           if (item.country && (!existing.country || existing.country.code === "GL")) {
             existing.country = item.country;
           }
           if (Array.isArray(item.tags) && Array.isArray(existing.tags)) {
             existing.tags = Array.from(new Set([...existing.tags, ...item.tags]));
           }
-          if (item.domains && item.domains.length > existing.domains.length) {
-            existing.domains = item.domains;
+          if (item.domains && item.domains.length > 0) {
+            existing.domains = Array.from(new Set([...(existing.domains || []), ...item.domains]));
           }
         }
       }
     }
   }
 
-  const PLATFORM_HOSTS = new Set([
-    "hackerone.com", "bugcrowd.com", "intigriti.com", "yeswehack.com",
-    "hackenproof.com", "bugbounty.ch", "openbugbounty.org", "federacy.com"
-  ]);
-
-  // Index base programs by cleaned domains, root domains, and self-hosted hostnames
   for (const p of map.values()) {
     if (Array.isArray(p.domains)) {
       for (const d of p.domains) {
-        const clean = cleanDomain(d);
+        const clean = cleanDomain(d, p.name);
         if (clean) {
           const unstarred = clean.replace(/^\*\.?/, "");
           domainIndex.set(clean, p);
@@ -843,7 +1672,6 @@ async function fetchAllFeeds() {
         }
       }
     }
-    // Only index program URL if it is self-hosted (NOT a multi-tenant platform)
     if (p.url && (p.isSelfHosted || p.platform === "Self-Hosted")) {
       try {
         const host = new URL(p.url).hostname.replace(/^www\./, "").toLowerCase();
@@ -858,9 +1686,9 @@ async function fetchAllFeeds() {
     }
   }
 
-  // Ingest In-Scope Wildcards (Result #6) - Normalize to apex wildcards
-  if (results[6] && results[6].status === "fulfilled" && typeof results[6].value === "string") {
-    const wildcards = results[6].value.split("\n").map(s => s.trim()).filter(Boolean);
+  const wildRes = results[13];
+  if (wildRes && wildRes.status === "fulfilled" && typeof wildRes.value === "string") {
+    const wildcards = wildRes.value.split("\n").map(s => s.trim()).filter(Boolean);
     for (const w of wildcards) {
       const parsed = getRootDomainAndOrg(w);
       if (!parsed || !parsed.root) continue;
@@ -875,9 +1703,9 @@ async function fetchAllFeeds() {
     }
   }
 
-  // Ingest In-Scope Domains (Result #7) - Ensure apex domain presence only (no subdomains)
-  if (results[7] && results[7].status === "fulfilled" && typeof results[7].value === "string") {
-    const domains = results[7].value.split("\n").map(s => s.trim()).filter(Boolean);
+  const domRes = results[14];
+  if (domRes && domRes.status === "fulfilled" && typeof domRes.value === "string") {
+    const domains = domRes.value.split("\n").map(s => s.trim()).filter(Boolean);
     for (const d of domains) {
       const parsed = getRootDomainAndOrg(d);
       if (!parsed || !parsed.root) continue;
@@ -892,7 +1720,6 @@ async function fetchAllFeeds() {
     }
   }
 
-  // Ensure isWildcard and tag consistency + eliminate false-positive bare TLDs
   const cleanList = [];
   const invalidNames = new Set([
     "com", "co", "org", "net", "io", "gov", "gob", "edu", "ac", "biz", "info", "me",
@@ -900,25 +1727,24 @@ async function fetchAllFeeds() {
   ]);
 
   for (const prog of map.values()) {
-    // Defense: Disallow any Target Asset fake programs
     if (prog.isTargetAsset || prog.platform === "Target Asset") continue;
     const n = (prog.name || "").toLowerCase().trim();
     const u = (prog.url || "").toLowerCase().trim();
 
-    // Skip false-positive bare TLDs or invalid names
     if (invalidNames.has(n) || n.length < 2) continue;
     if (u === "https://com" || u === "https://co.uk" || u === "https://com.au" || u === "https://com.br" || u === "https://biz.pl" || u === "https://me.uk" || u.endsWith(".com/.") || u.endsWith(".co/.")) continue;
-    try {
-      const parsedUrl = new URL(u);
-      const hParts = parsedUrl.hostname.split(".").filter(Boolean);
-      if (hParts.length <= 1) continue;
-      if (hParts.length === 2 && (invalidNames.has(hParts[0]) || MULTI_PART_PREFIXES.has(hParts[0]))) continue;
-      if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname)) continue;
-    } catch (_) {
-      continue;
+    if (!u.startsWith("mailto:")) {
+      try {
+        const parsedUrl = new URL(u);
+        const hParts = parsedUrl.hostname.split(".").filter(Boolean);
+        if (hParts.length <= 1) continue;
+        if (hParts.length === 2 && (invalidNames.has(hParts[0]) || MULTI_PART_PREFIXES.has(hParts[0]))) continue;
+        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname)) continue;
+      } catch (_) {
+        continue;
+      }
     }
 
-    // Retain strictly root apex domains and wildcard apex domains (filter out all subdomains)
     if (Array.isArray(prog.domains)) {
       const rootSet = new Set();
       for (const d of prog.domains) {
@@ -935,6 +1761,16 @@ async function fetchAllFeeds() {
       }
     }
 
+    if (prog.isGov || (prog.country && prog.country.code === "GOV")) {
+      if (!prog.country || prog.country.code !== "GOV") {
+        prog.country = detectCountry(prog.url, prog.domains);
+      }
+    } else if (prog.platform !== "YesWeHack" || !prog.country || prog.country.code === "GL") {
+      if (!prog.country || prog.country.code === "GL" || (Array.isArray(prog.domains) && prog.domains.length > 1)) {
+        prog.country = detectCountry(prog.url, prog.domains);
+      }
+    }
+
     cleanList.push(prog);
   }
 
@@ -946,11 +1782,15 @@ if (typeof module !== "undefined" && module.exports) {
     detectPlatform,
     normalizeUrl,
     detectCountry,
+    countryFromCode,
+    isGovernmentDomain,
     cleanDomain,
     getRootDomainAndOrg,
     isAllowedVendorDomain,
     TLD_COUNTRY_MAP,
+    COUNTRY_NAMES,
     SHARED_INFRASTRUCTURE_ROOTS,
+    PLATFORM_HOSTS,
     VALID_TLDS,
     PLATFORM_VENDOR_MAP,
     fetchLiveFeed,
@@ -958,4 +1798,3 @@ if (typeof module !== "undefined" && module.exports) {
     fetchAllFeeds
   };
 }
-
