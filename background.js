@@ -26,8 +26,11 @@ const STORAGE_KEYS = {
   SETTINGS: "BOUNTYRADAR_SETTINGS",
   BOOKMARKS: "BOUNTYRADAR_BOOKMARKS",
   NOTES: "BOUNTYRADAR_NOTES",
-  UPDATE_INFO: "BOUNTYRADAR_UPDATE_INFO"
+  UPDATE_INFO: "BOUNTYRADAR_UPDATE_INFO",
+  SCHEMA_VERSION: "BOUNTYRADAR_SCHEMA_VERSION"
 };
+
+const CURRENT_SCHEMA_VERSION = "1.5.3";
 
 const UPDATE_CHECK_URL = "https://raw.githubusercontent.com/tejassroot/BountyRadar/main/version.json";
 const ALARM_NAME = "bountyradar_periodic_sync";
@@ -156,77 +159,9 @@ async function checkExtensionUpdate() {
   }
 }
 
-// Inherits PLATFORM_HOSTS from feeds.js (loaded via importScripts / background.scripts)
-if (typeof PLATFORM_HOSTS === "undefined") {
-  globalThis.PLATFORM_HOSTS = new Set([
-    "hackerone.com", "bugcrowd.com", "intigriti.com", "yeswehack.com",
-    "immunefi.com", "hackenproof.com", "cantina.xyz", "federacy.com",
-    "standoff365.com", "bugbounty.ch", "gobugfree.com", "bugbase.in",
-    "bugv.io", "openbugbounty.org", "zerocopter.com", "huntr.com", "huntr.dev",
-    "patchstack.com", "wordfence.com", "sherlock.xyz", "code4rena.com",
-    "whitehub.net", "cyberarmy.id", "bugrap.io"
-  ]);
-}
-
-// Inherits SHARED_INFRASTRUCTURE_ROOTS from feeds.js (loaded via importScripts)
-if (typeof SHARED_INFRASTRUCTURE_ROOTS === "undefined") {
-  globalThis.SHARED_INFRASTRUCTURE_ROOTS = new Set([
-    "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
-    "windows.net", "trafficmanager.net", "blob.core.windows.net",
-    "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
-    "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
-    "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
-    "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
-    "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
-    "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
-    "medium.com", "notion.site", "notion.so", "gitbook.io",
-    "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
-    "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
-  ]);
-}
-
-// Active Tab Target Sniffer (Evaluates if current browser tab is in-scope)
-function matchDomainAgainstPrograms(host, programs) {
-  if (!host || !programs || programs.length === 0) return null;
-  const cleanHost = host.toLowerCase().trim();
-
-  // Guard: Never match bare shared infrastructure roots
-  if (SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost)) return null;
-
-  for (const prog of programs) {
-    if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
-
-    // Check program URL hostname ONLY if self-hosted (avoid matching shared platforms & documentation hosts)
-    if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
-      try {
-        const uHost = new URL(prog.url).hostname.replace(/^www\./, "").toLowerCase();
-        if (uHost && !PLATFORM_HOSTS.has(uHost) && !SHARED_INFRASTRUCTURE_ROOTS.has(uHost)) {
-          if (cleanHost === uHost || cleanHost.endsWith("." + uHost)) return prog;
-        }
-      } catch (_) {}
-    }
-
-    // Check domains list (exact + explicit wildcard)
-    if (Array.isArray(prog.domains)) {
-      for (const d of prog.domains) {
-        const cleanD = d.toLowerCase().trim();
-        if (cleanD.startsWith("*.")) {
-          const root = cleanD.slice(2);
-          // Safety defense: Never match if wildcard root is a shared multi-tenant domain
-          if (!SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
-            if (cleanHost === root || cleanHost.endsWith("." + root)) {
-              return prog;
-            }
-          }
-        } else {
-          if (cleanHost === cleanD || cleanHost.endsWith("." + cleanD)) {
-            return prog;
-          }
-        }
-      }
-    }
-  }
-  return null;
+// Matcher & shared infrastructure lists are provided by feeds.js (loaded via importScripts / background.scripts).
+if (typeof matchDomainAgainstPrograms !== "function") {
+  globalThis.matchDomainAgainstPrograms = () => null;
 }
 
 // ==========================================================================
@@ -239,14 +174,21 @@ function parseSecurityTxt(rawText, sourceUrl, host) {
   if (!rawText || typeof rawText !== "string") return null;
 
   const trimmed = rawText.trim();
-  // Reject HTML / XML false positives and Cloudflare / VHost "Invalid Host" errors
+  const lower = trimmed.toLowerCase();
+  // Reject HTML / XML / SVG false positives and soft-404 / error responses
   if (
     trimmed.startsWith("<") ||
-    trimmed.toLowerCase() === "invalid host" ||
+    lower === "invalid host" ||
+    lower.includes("invalid host") ||
     /<html[\s>]/i.test(trimmed) ||
     /<body[\s>]/i.test(trimmed) ||
     /<head[\s>]/i.test(trimmed) ||
-    /<!doctype/i.test(trimmed)
+    /<script[\s>]/i.test(trimmed) ||
+    /<svg[\s>]/i.test(trimmed) ||
+    /<!doctype/i.test(trimmed) ||
+    /<\?xml/i.test(trimmed) ||
+    /^\s*\{[\s\S]*"(?:error|message|status)"/i.test(trimmed) ||
+    /\b(?:404\s+not\s+found|page\s+not\s+found|cannot\s+get\s+\/)\b/i.test(lower.slice(0, 512))
   ) {
     return null;
   }
@@ -293,10 +235,13 @@ function parseSecurityTxt(rawText, sourceUrl, host) {
 
     switch (directive) {
       case "contact":
-        contacts.push(value);
+        // RFC 9116 Section 2.5.3 requires Contact values to be URIs (mailto:, https://, http://, tel:)
+        if (/^(?:mailto:|https?:\/\/|tel:)/i.test(value)) {
+          contacts.push(value);
+        }
         break;
       case "policy":
-        if (!policy) policy = value;
+        if (!policy && /^https?:\/\//i.test(value)) policy = value;
         break;
       case "encryption":
         if (!encryption) encryption = value;
@@ -320,8 +265,13 @@ function parseSecurityTxt(rawText, sourceUrl, host) {
     }
   }
 
-  // RFC 9116 Section 2.5.3 mandates at least one Contact directive
+  // RFC 9116 Section 2.5.3 mandates at least one valid Contact directive
   if (contacts.length === 0) {
+    return null;
+  }
+
+  // Ignore SaaS-inherited boilerplate policies (WordPress.com, Blogspot, Statuspage, Moodle) on customer domains
+  if (policy && typeof isInheritedSaasPolicy === "function" && isInheritedSaasPolicy(policy, host)) {
     return null;
   }
 
@@ -379,20 +329,42 @@ async function fetchSecurityTxt(host) {
 
   function getRootDomain(h) {
     if (!h) return null;
+    if (typeof getRootDomainAndOrg === "function") {
+      const parsed = getRootDomainAndOrg(h);
+      if (parsed && parsed.root) return parsed.root;
+    }
     const parts = h.split(".").filter(Boolean);
     if (parts.length <= 2) return h;
     const secondTld = parts[parts.length - 2];
     const topTld = parts[parts.length - 1];
-    const multiPartTlds = new Set(["co", "com", "net", "org", "gov", "ac", "edu", "mil", "asso", "nom"]);
-    if (multiPartTlds.has(secondTld) && topTld.length === 2) {
+    const multiPartTlds = new Set([
+      "co", "com", "net", "org", "gov", "gob", "gouv", "govt", "gub", "go", "gv",
+      "or", "ne", "ac", "edu", "ed", "gr", "lg", "asso", "nom", "nic", "gc",
+      "bund", "admin", "mil", "sch", "k12", "bel", "jus", "leg", "adv", "eng", "asn", "muni"
+    ]);
+    if (multiPartTlds.has(secondTld) && (topTld.length === 2 || topTld.startsWith("xn--"))) {
       return parts.slice(-3).join(".");
     }
     return parts.slice(-2).join(".");
   }
 
+  // Never probe bare multi-tenant shared infrastructure roots (e.g. github.io, b-cdn.net, googleapis.com)
+  if (
+    typeof SHARED_INFRASTRUCTURE_ROOTS !== "undefined" &&
+    SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost) &&
+    (typeof PLATFORM_VENDOR_MAP === "undefined" || !PLATFORM_VENDOR_MAP[cleanHost])
+  ) {
+    return null;
+  }
+
   const rootHost = getRootDomain(cleanHost);
   const testHosts = [cleanHost];
-  if (rootHost && rootHost !== cleanHost && !testHosts.includes(rootHost)) {
+  if (
+    rootHost &&
+    rootHost !== cleanHost &&
+    !testHosts.includes(rootHost) &&
+    (typeof SHARED_INFRASTRUCTURE_ROOTS === "undefined" || !SHARED_INFRASTRUCTURE_ROOTS.has(rootHost))
+  ) {
     testHosts.push(rootHost);
   }
 
@@ -410,15 +382,43 @@ async function fetchSecurityTxt(host) {
         const res = await fetch(url, {
           method: "GET",
           signal: controller.signal,
-          headers: { "Accept": "text/plain, text/*, */*" },
+          headers: { "Accept": "text/plain, text/*;q=0.9" },
           cache: "no-store",
           redirect: "follow"
         });
         clearTimeout(timeoutId);
 
         if (res.ok) {
+          // Verify redirects did not land on a soft-404, login page, or off-domain SaaS/CDN host
+          if (res.url) {
+            try {
+              const finalU = new URL(res.url);
+              const finalHost = finalU.hostname.toLowerCase().replace(/^www\./, "");
+              const expectedHost = h.replace(/^www\./, "");
+              const sameDomain = finalHost === expectedHost ||
+                (rootHost && (finalHost === rootHost || finalHost.endsWith("." + rootHost)));
+              const isSecurityPath = /\/security\.txt$/i.test(finalU.pathname);
+              if (!sameDomain || !isSecurityPath) {
+                continue;
+              }
+            } catch (_) {
+              continue;
+            }
+          }
+
           const contentType = (res.headers.get("content-type") || "").toLowerCase();
-          if (contentType.includes("text/html") || contentType.includes("application/json") || contentType.includes("image/")) {
+          if (
+            contentType.includes("text/html") ||
+            contentType.includes("application/xhtml") ||
+            contentType.includes("application/json") ||
+            contentType.includes("application/xml") ||
+            contentType.includes("text/xml") ||
+            contentType.includes("application/javascript") ||
+            contentType.includes("text/javascript") ||
+            contentType.includes("text/css") ||
+            contentType.includes("application/pdf") ||
+            contentType.includes("image/")
+          ) {
             continue;
           }
 
@@ -507,11 +507,19 @@ async function evaluateTab(tabId, url) {
           securityTxt: secTxt,
           matchedAt: Date.now()
         };
-        await chrome.action.setBadgeBackgroundColor({ color: "#0284c7" });
-        await chrome.action.setBadgeText({ text: "📜" });
-        chrome.action.setTitle({
-          title: `BountyRadar: 📜 RFC 9116 VDP Found [${host}]`
-        });
+        if (secTxt.isExpired) {
+          await chrome.action.setBadgeBackgroundColor({ color: "#f59e0b" });
+          await chrome.action.setBadgeText({ text: "EXP" });
+          chrome.action.setTitle({
+            title: `BountyRadar: ⚠️ Expired security.txt [${host}]`
+          });
+        } else {
+          await chrome.action.setBadgeBackgroundColor({ color: "#0284c7" });
+          await chrome.action.setBadgeText({ text: "📜" });
+          chrome.action.setTitle({
+            title: `BountyRadar: 📜 RFC 9116 VDP Found [${host}]`
+          });
+        }
       } else {
         activeTabMatch = null;
         updateBadge(newCount);
@@ -711,11 +719,64 @@ async function sendEmailAlert(apiKey, toEmail, programs, isTest = false, customF
   }
 }
 
-async function syncFeeds(isPeriodic = false) {
+async function reconcileStorageSchema() {
+  try {
+    const data = await chrome.storage.local.get([
+      STORAGE_KEYS.SCHEMA_VERSION,
+      STORAGE_KEYS.PROGRAMS,
+      STORAGE_KEYS.CUSTOM_TARGETS
+    ]);
+    if (data[STORAGE_KEYS.SCHEMA_VERSION] === CURRENT_SCHEMA_VERSION) {
+      return false;
+    }
+
+    const sanitizeList = (list) => {
+      if (!Array.isArray(list)) return [];
+      const out = [];
+      for (const p of list) {
+        if (!p || p.platform === "Target Asset" || p.isTargetAsset) continue;
+        if (typeof isInheritedSaasPolicy === "function" && isInheritedSaasPolicy(p.url, p.name)) continue;
+        const cleanedDomains = Array.isArray(p.domains) && typeof cleanDomain === "function"
+          ? Array.from(new Set(p.domains.map(d => cleanDomain(d, p.name)).filter(Boolean)))
+          : (Array.isArray(p.domains) ? p.domains : []);
+        out.push({
+          ...p,
+          domains: cleanedDomains,
+          isNew: false,
+          isNewProgram: false,
+          isEscalated: false,
+          isExpanded: false,
+          newDomainsAdded: []
+        });
+      }
+      return out;
+    };
+
+    const cleanedPrograms = sanitizeList(data[STORAGE_KEYS.PROGRAMS]);
+    const cleanedCustom = sanitizeList(data[STORAGE_KEYS.CUSTOM_TARGETS]);
+    securityTxtCache.clear();
+
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.PROGRAMS]: cleanedPrograms,
+      [STORAGE_KEYS.CUSTOM_TARGETS]: cleanedCustom,
+      [STORAGE_KEYS.NEW_COUNT]: 0,
+      [STORAGE_KEYS.SCHEMA_VERSION]: CURRENT_SCHEMA_VERSION
+    });
+    await updateBadge(0);
+    return true;
+  } catch (err) {
+    console.debug("Schema reconciliation error:", err);
+    return false;
+  }
+}
+
+async function syncFeeds(isPeriodic = false, silentRebaseline = false) {
   if (isSyncing) return { status: "already_syncing" };
   isSyncing = true;
 
   try {
+    const migrated = await reconcileStorageSchema();
+    const effectiveSilent = silentRebaseline || migrated;
     const { programs: currentPrograms, knownIds, notifiedIds, settings } = await getStorageData();
     const fetched = await fetchAllFeeds();
     if (!fetched || fetched.length === 0) {
@@ -724,7 +785,7 @@ async function syncFeeds(isPeriodic = false) {
     }
 
     const now = Date.now();
-    const isFirstRun = knownIds.size === 0;
+    const isFirstRun = knownIds.size === 0 || effectiveSilent;
     const updatedPrograms = [];
     const updatedKnownIds = new Set(knownIds);
     const updatedNotifiedIds = new Set(notifiedIds);
@@ -780,17 +841,17 @@ async function syncFeeds(isPeriodic = false) {
         updatedPrograms.push({
           ...item,
           firstSeen: existing.firstSeen || now,
-          isNew: existing.isNew || isFresh,
-          isEscalated: wasVdpOnly || existing.isEscalated,
-          isExpanded: hasScopeExpansion || existing.isExpanded,
-          newDomainsAdded: hasScopeExpansion ? newDomainsAdded : (existing.newDomainsAdded || [])
+          isNew: effectiveSilent ? false : (existing.isNew || isFresh),
+          isEscalated: effectiveSilent ? false : (item.hasBounty ? (wasVdpOnly || existing.isEscalated) : false),
+          isExpanded: effectiveSilent ? false : (hasScopeExpansion || existing.isExpanded),
+          newDomainsAdded: effectiveSilent ? [] : (hasScopeExpansion ? newDomainsAdded : (existing.newDomainsAdded || []))
         });
       } else {
         // First run baseline: mark existing feeds
         updatedKnownIds.add(key);
         updatedNotifiedIds.add(key);
-        // On initial install, surface the top 15 highest-value bounty programs as initial fresh discoveries
-        const isInitialFresh = isFirstRun && item.hasBounty && item.domains && item.domains.length >= 3 && newlyFoundCount < 15;
+        // On initial install (not silent migration), surface the top 15 highest-value bounty programs as initial fresh discoveries
+        const isInitialFresh = !effectiveSilent && isFirstRun && item.hasBounty && item.domains && item.domains.length >= 3 && newlyFoundCount < 15;
         if (isInitialFresh) {
           newlyFoundCount++;
         }
@@ -915,17 +976,19 @@ chrome.alarms?.onAlarm.addListener((alarm) => {
   }
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
+  const migrated = await reconcileStorageSchema();
   setupAlarms();
-  syncFeeds(false);
+  syncFeeds(false, migrated);
   checkExtensionUpdate();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
+  const migrated = await reconcileStorageSchema();
   const { lastSync, programs } = await getStorageData();
   const oneHour = 60 * 60 * 1000;
-  if (!lastSync || programs.length === 0 || Date.now() - lastSync > oneHour) {
-    syncFeeds(true);
+  if (migrated || !lastSync || programs.length === 0 || Date.now() - lastSync > oneHour) {
+    syncFeeds(true, migrated);
   }
   checkExtensionUpdate();
 });

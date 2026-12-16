@@ -478,73 +478,8 @@ function matchesSearch(p, query) {
   });
 }
 
-const PLATFORM_HOSTS = new Set([
-  "hackerone.com", "bugcrowd.com", "intigriti.com", "yeswehack.com",
-  "hackenproof.com", "bugbounty.ch", "openbugbounty.org", "federacy.com"
-]);
-
-const SHARED_INFRASTRUCTURE_ROOTS = new Set([
-  "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
-  "windows.net", "trafficmanager.net", "blob.core.windows.net",
-  "github.io", "gitlab.io", "herokuapp.com", "herokussl.com",
-  "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
-  "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
-  "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
-  "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
-  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
-  "medium.com", "notion.site", "notion.so", "gitbook.io",
-  "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
-  "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
-]);
-
-// Active Tab Domain Matcher
-function matchDomainAgainstPrograms(host, programs) {
-  if (!host || !programs || programs.length === 0) return null;
-  const cleanHost = host.toLowerCase().trim();
-
-  // Guard: Never match bare shared infrastructure roots
-  if (SHARED_INFRASTRUCTURE_ROOTS.has(cleanHost)) return null;
-
-  for (const prog of programs) {
-    if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
-
-    // Only match prog.url if self-hosted (avoid matching shared bounty platform domains & doc hosts)
-    if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
-      try {
-        const uHost = new URL(prog.url).hostname.replace(/^www\./, "").toLowerCase();
-        if (uHost && !PLATFORM_HOSTS.has(uHost) && !SHARED_INFRASTRUCTURE_ROOTS.has(uHost)) {
-          if (cleanHost === uHost || cleanHost.endsWith("." + uHost)) return prog;
-        }
-      } catch (_) {}
-    }
-
-    if (Array.isArray(prog.domains)) {
-      for (const d of prog.domains) {
-        const cleanD = d.toLowerCase().trim();
-        if (cleanD.startsWith("*.")) {
-          const root = cleanD.slice(2);
-          if (!SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
-            if (cleanHost === root || cleanHost.endsWith("." + root)) {
-              return prog;
-            }
-          }
-        } else {
-          if (cleanHost === cleanD || cleanHost.endsWith("." + cleanD)) {
-            return prog;
-          }
-        }
-      }
-    }
-  }
-  return null;
-}
-
-// Canonical Policy Overrides mapping defunct or relocated policy URLs to active working destinations
-const CANONICAL_POLICY_OVERRIDES = new Map([
-  ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy", "https://internetnz.nz/report-a-vulnerability/"],
-  ["https://registry.internetnz.nz/about/vulnerability-disclosure-policy/", "https://internetnz.nz/report-a-vulnerability/"],
-  ["registry.internetnz.nz", "https://internetnz.nz/report-a-vulnerability/"]
-]);
+// Shared matcher, PLATFORM_HOSTS, SHARED_INFRASTRUCTURE_ROOTS, and CANONICAL_POLICY_OVERRIDES
+// are loaded from feeds.js via popup.html.
 
 function getEffectiveUrl(progOrUrl) {
   if (!progOrUrl) return "#";
@@ -725,12 +660,13 @@ function renderActiveTabBanner(host, target) {
 
   if (target.isSecurityTxt) {
     // Unlisted RFC 9116 security.txt target mode
+    const isExpiredSec = Boolean(target.securityTxt && target.securityTxt.isExpired);
     activeTabBanner.classList.add("is-sectxt-mode");
-    if (activeTabPill) activeTabPill.textContent = "📜 RFC 9116 VDP DETECTED";
+    if (activeTabPill) activeTabPill.textContent = isExpiredSec ? "⚠️ EXPIRED security.txt" : "📜 RFC 9116 VDP DETECTED";
     if (activeTabVerifiedBadge) activeTabVerifiedBadge.classList.add("hidden");
 
     activeTabName.textContent = host;
-    activeTabReward.textContent = "Unlisted VDP";
+    activeTabReward.textContent = isExpiredSec ? "Expired Policy" : "Unlisted VDP";
     activeTabReward.className = "badge badge-vdp";
 
     const targetId = `sectxt_${cleanHost.replace(/^www\./, "")}`;

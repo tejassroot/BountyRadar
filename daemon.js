@@ -12,7 +12,7 @@ dns.setDefaultResultOrder("ipv4first");
 
 const fs = require("fs");
 const path = require("path");
-const { fetchAllFeeds, cleanDomain } = require("./feeds.js");
+const { fetchAllFeeds, cleanDomain, isInheritedSaasPolicy } = require("./feeds.js");
 
 const INTERVAL_MINUTES = parseInt(process.env.SCRAPE_INTERVAL_MINUTES || "30", 10);
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -76,6 +76,7 @@ function loadKnownPrograms() {
       } else if (typeof data === "object" && data !== null) {
         const map = new Map();
         for (const [k, v] of Object.entries(data)) {
+          if (v && isInheritedSaasPolicy && isInheritedSaasPolicy(v.url, v.name)) continue;
           const rawDomains = Array.isArray(v && v.domains) ? v.domains : [];
           const progName = (v && v.name) || "";
           // Purge any legacy subdomains or invalid domains from cached records
@@ -113,7 +114,8 @@ async function scrapeCycle() {
   log("📡 Starting 24/7 Autonomous Bug Bounty Scraper Cycle...");
   log("==========================================================");
 
-  const knownMap = loadKnownPrograms();
+  const isRebaseline = process.argv.includes("--rebaseline");
+  const knownMap = isRebaseline ? new Map() : loadKnownPrograms();
   const isFirstRun = knownMap.size === 0;
 
   try {

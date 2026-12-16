@@ -58,7 +58,8 @@ const PLATFORM_HOSTS = new Set([
   "bugv.io", "app.bugv.io", "openbugbounty.org", "zerocopter.com", "app.zerocopter.com",
   "huntr.com", "huntr.dev", "patchstack.com", "wordfence.com",
   "sherlock.xyz", "audits.sherlock.xyz", "code4rena.com", "whitehub.net",
-  "cyberarmy.id", "bugrap.io"
+  "cyberarmy.id", "bugrap.io",
+  "responsibledisclosure.com", "bountyfactory.io", "hacktify.eu", "disclose.io"
 ]);
 
 function detectPlatform(url) {
@@ -402,42 +403,151 @@ const MULTI_PART_PREFIXES = new Set([
 
 const TENANT_SAAS_ROOTS = new Set([
   "github.io", "gitlab.io", "bitbucket.io", "pages.dev", "workers.dev",
-  "netlify.app", "vercel.app", "herokuapp.com", "herokussl.com", "firebaseapp.com",
+  "netlify.app", "vercel.app", "herokuapp.com", "herokussl.com", "firebaseapp.com", "web.app",
   "webflow.io", "gitbook.io", "notion.site", "myshopify.com", "statuspage.io",
-  "replit.app", "onrender.com", "fly.dev", "railway.app", "glitch.me"
+  "replit.app", "onrender.com", "fly.dev", "railway.app", "glitch.me",
+  "my.site.com", "force.com", "salesforce-sites.com", "my.salesforce.com",
+  "service-now.com", "go-vip.net", "pantheonsite.io", "wpengine.com", "wpenginepowered.com",
+  "kinsta.cloud", "cloudwaysapps.com", "zendesk.com", "freshdesk.com", "myfreshworks.com",
+  "atlassian.net", "intercom.help", "helpscoutdocs.com", "readme.io",
+  "workfront.com", "workfrontfusion.com", "azurewebsites.net", "azureedge.net", "azurefd.net",
+  "okta.com", "oktapreview.com", "auth0.com", "coda.io"
+]);
+
+const BLOCK_EXPLORER_HOSTS = new Set([
+  "etherscan.io", "optimistic.etherscan.io", "arbiscan.io", "basescan.org", "bscscan.com",
+  "polygonscan.com", "snowtrace.io", "solscan.io", "oklink.com", "ftmscan.com",
+  "blockscout.com", "gnosisscan.io", "scrollscan.com", "berascan.com", "tronscan.org",
+  "aurorascan.dev", "moonscan.io", "celoscan.io", "seiscan.io", "mintscan.io",
+  "tonscan.org", "iotexscan.io", "hyperevmscan.io", "snowscan.xyz", "worldscan.org",
+  "sonicscan.org", "flarescan.com", "mantlescan.xyz", "lineascan.build", "fraxscan.com",
+  "hashscan.io", "confluxscan.net", "katanascan.com", "monadscan.com", "plasmascan.to",
+  "cornscan.io", "stablescan.xyz", "uniscan.xyz"
 ]);
 
 const SHARED_INFRASTRUCTURE_ROOTS = new Set([
-  "amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
-  "windows.net", "trafficmanager.net", "blob.core.windows.net",
+  "amazonaws.com", "s3.amazonaws.com", "cloudfront.net", "azurewebsites.net", "azureedge.net",
+  "windows.net", "trafficmanager.net", "blob.core.windows.net", "cloudapp.azure.com",
+  "cloudapp.net", "azure-api.net", "azurefd.net", "azure.com",
+  "github.com", "gitlab.com", "bitbucket.org", "githubusercontent.com", "raw.githubusercontent.com", "gist.github.com",
   "github.io", "gitlab.io", "bitbucket.io", "herokuapp.com", "herokussl.com",
   "fastly.net", "fastlylb.net", "akamaized.net", "akamaihd.net", "akamaitechnologies.com",
-  "googleusercontent.com", "appspot.com", "pages.dev", "workers.dev",
-  "netlify.app", "vercel.app", "firebaseapp.com", "wpengine.com", "myshopify.com",
-  "zendesk.com", "hubspot.com", "salesforce.com", "freshdesk.com", "atlassian.net",
+  "googleusercontent.com", "googleapis.com", "appspot.com", "pages.dev", "workers.dev",
+  "netlify.app", "vercel.app", "firebaseapp.com", "web.app", "wpengine.com", "wpenginepowered.com",
+  "pantheonsite.io", "kinsta.cloud", "cloudwaysapps.com", "go-vip.net", "myshopify.com", "shopify.com",
+  "zendesk.com", "hubspot.com", "salesforce.com", "force.com", "salesforce-sites.com", "my.salesforce.com",
+  "site.com", "my.site.com", "freshdesk.com", "myfreshworks.com", "freshworks.com", "atlassian.net",
+  "service-now.com", "servicenow.com", "workfront.com", "workfrontfusion.com",
   "statuspage.io", "webflow.io", "glitch.me", "replit.app", "onrender.com", "fly.dev", "railway.app",
-  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org",
-  "medium.com", "notion.site", "notion.so", "gitbook.io",
-  "readthedocs.io", "wordpress.com", "blogspot.com", "wixsite.com", "squarespace.com",
-  "docs.google.com", "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com"
+  "oraclecloud.com", "digitaloceanspaces.com", "aliyuncs.com", "myvnc.com", "duckdns.org", "b-cdn.net",
+  "medium.com", "notion.site", "notion.so", "gitbook.io", "intercom.help", "intercom.io", "helpscoutdocs.com", "readme.io",
+  "readthedocs.io", "wordpress.com", "wordpress.org", "wordpress.net", "blogspot.com", "wixsite.com", "squarespace.com",
+  "google.com", "docs.google.com", "drive.google.com", "sites.google.com", "youtube.com", "youtu.be", "vimeo.com",
+  "apple.com", "microsoft.com", "sharepoint.com", "sharepoint.us", "office.com", "office365.com",
+  "discord.com", "slack.com", "okta.com", "oktapreview.com", "auth0.com", "coda.io",
+  "responsibledisclosure.com", "bountyfactory.io", "hacktify.eu", "disclose.io",
+  "bit.ly", "t.me", "surveymonkey.com", "typeform.com", "formstack.com", "tfaforms.net", "123contactform.com", "jotform.com",
+  "example.com", "example.org", "example.net", "test.com", "localhost.localdomain",
+  ...BLOCK_EXPLORER_HOSTS
 ]);
+
+const PLACEHOLDER_SUBDOMAIN_LABELS = new Set([
+  "yourdomain", "your-domain", "yourcompany", "your-company", "yourstore", "your-store",
+  "yoursite", "your-site", "yourorg", "your-org", "my-domain", "localhost"
+]);
+
+const INHERITED_SAAS_POLICY_FRAGMENTS = [
+  "atlassian.com/trust/security/report-a-vulnerability",
+  "g.co/vrp",
+  "hackerone.com/automattic",
+  "bugcrowd.com/resource/standard-disclosure-terms",
+  "docs.moodle.org/dev/moodle_security_procedures",
+  "moodledev.io/general/development/process/security",
+  "mindtouch.com/disclosure",
+  "zendesk.com/company/policies-procedures"
+];
+
+function isInheritedSaasPolicy(url, entityName = "") {
+  if (!url) return false;
+  const lowerUrl = String(url).toLowerCase();
+  const lowerName = String(entityName || "").toLowerCase();
+  for (const frag of INHERITED_SAAS_POLICY_FRAGMENTS) {
+    if (lowerUrl.includes(frag)) {
+      if (frag.includes("atlassian.com") && /\batlassian\b/.test(lowerName) && !lowerName.includes(".")) return false;
+      if (frag.includes("g.co/vrp") && /\b(google|firebase|youtube|android)\b/.test(lowerName) && !lowerName.includes(".")) return false;
+      if (frag.includes("automattic") && /\b(automattic|wordpress)\b/.test(lowerName) && !lowerName.includes(".")) return false;
+      if (frag.includes("moodle") && /\bmoodle\b/.test(lowerName) && !lowerName.includes(".")) return false;
+      if (frag.includes("mindtouch") && /\bmindtouch\b/.test(lowerName) && !lowerName.includes(".")) return false;
+      if (frag.includes("zendesk.com") && /\bzendesk\b/.test(lowerName) && !lowerName.includes(".")) return false;
+      return true;
+    }
+  }
+  return false;
+}
 
 const VALID_TLDS = new Set("aaa,aarp,abb,abbott,abbvie,abc,able,abogado,abudhabi,ac,academy,accenture,accountant,accountants,aco,actor,ad,ads,adult,ae,aeg,aero,aetna,af,afl,africa,ag,agakhan,agency,ai,aig,airbus,airforce,airtel,akdn,al,alibaba,alipay,allfinanz,allstate,ally,alsace,alstom,am,amazon,americanexpress,americanfamily,amex,amfam,amica,amsterdam,analytics,android,anquan,anz,ao,aol,apartments,app,apple,aq,aquarelle,ar,arab,aramco,archi,army,arpa,art,arte,as,asda,asia,associates,at,athleta,attorney,au,auction,audi,audible,audio,auspost,author,auto,autos,aw,aws,ax,axa,az,azure,ba,baby,baidu,banamex,band,bank,bar,barcelona,barclaycard,barclays,barefoot,bargains,baseball,basketball,bauhaus,bayern,bb,bbc,bbt,bbva,bcg,bcn,bd,be,beats,beauty,beer,berlin,best,bestbuy,bet,bf,bg,bh,bharti,bi,bible,bid,bike,bing,bingo,bio,biz,bj,black,blackfriday,blockbuster,blog,bloomberg,blue,bm,bms,bmw,bn,bnpparibas,bo,boats,boehringer,bofa,bom,bond,boo,book,booking,bosch,bostik,boston,bot,boutique,box,br,bradesco,bridgestone,broadway,broker,brother,brussels,bs,bt,build,builders,business,buy,buzz,bv,bw,by,bz,bzh,ca,cab,cafe,cal,call,calvinklein,cam,camera,camp,canon,capetown,capital,capitalone,car,caravan,cards,care,career,careers,cars,casa,case,cash,casino,cat,catering,catholic,cba,cbn,cbre,cc,cd,center,ceo,cern,cf,cfa,cfd,cg,ch,chanel,channel,charity,chase,chat,cheap,chintai,christmas,chrome,church,ci,cipriani,circle,cisco,citadel,citi,citic,city,ck,cl,claims,cleaning,click,clinic,clinique,clothing,cloud,club,clubmed,cm,cn,co,coach,codes,coffee,college,cologne,com,commbank,community,company,compare,computer,comsec,condos,construction,consulting,contact,contractors,cooking,cool,coop,corsica,country,coupon,coupons,courses,cpa,cr,credit,creditcard,creditunion,cricket,crown,crs,cruise,cruises,cu,cuisinella,cv,cw,cx,cy,cymru,cyou,cz,dad,dance,data,date,dating,datsun,day,dclk,dds,de,deal,dealer,deals,degree,delivery,dell,deloitte,delta,democrat,dental,dentist,desi,design,dev,dhl,diamonds,diet,digital,direct,directory,discount,discover,dish,diy,dj,dk,dm,dnp,do,docs,doctor,dog,domains,dot,download,drive,dtv,dubai,dupont,durban,dvag,dvr,dz,earth,eat,ec,eco,edeka,edu,education,ee,eg,email,emerck,energy,engineer,engineering,enterprises,epson,equipment,er,ericsson,erni,es,esq,estate,et,eu,eurovision,eus,events,exchange,expert,exposed,express,extraspace,fage,fail,fairwinds,faith,family,fan,fans,farm,farmers,fashion,fast,fedex,feedback,ferrari,ferrero,fi,fidelity,fido,film,final,finance,financial,fire,firestone,firmdale,fish,fishing,fit,fitness,fj,fk,flickr,flights,flir,florist,flowers,fly,fm,fo,foo,food,football,ford,forex,forsale,forum,foundation,fox,fr,free,fresenius,frl,frogans,frontier,ftr,fujitsu,fun,fund,furniture,futbol,fyi,ga,gal,gallery,gallo,gallup,game,games,gap,garden,gay,gb,gbiz,gd,gdn,ge,gea,gent,genting,george,gf,gg,ggee,gh,gi,gift,gifts,gives,giving,gl,glass,gle,global,globo,gm,gmail,gmbh,gmo,gmx,gn,godaddy,gold,goldpoint,golf,goodyear,goog,google,gop,got,gov,gp,gq,gr,grainger,graphics,gratis,green,gripe,grocery,group,gs,gt,gu,gucci,guge,guide,guitars,guru,gw,gy,hair,hamburg,hangout,haus,hbo,hdfc,hdfcbank,health,healthcare,help,here,hermes,hiphop,hisamitsu,hitachi,hiv,hk,hkt,hm,hn,hockey,holdings,holiday,homedepot,homegoods,homes,homesense,honda,horse,hospital,host,hosting,hot,hotels,hotmail,house,how,hr,hsbc,ht,hu,hughes,hyatt,hyundai,ibm,icbc,ice,icu,id,ie,ieee,ifm,ikano,il,im,imamat,imdb,immo,immobilien,in,inc,industries,infiniti,info,ing,ink,institute,insurance,insure,int,international,intuit,investments,io,ipiranga,iq,ir,irish,is,ismaili,ist,istanbul,it,itau,itv,jaguar,java,jcb,je,jeep,jetzt,jewelry,jio,jll,jm,jmp,jnj,jo,jobs,joburg,jot,joy,jp,jpmorgan,jprs,juegos,kaufen,kddi,ke,kerryhotels,kerryproperties,kfh,kg,kh,ki,kia,kids,kim,kindle,kitchen,kiwi,km,kn,koeln,komatsu,kosher,kp,kpmg,kpn,kr,krd,kred,kuokgroup,kw,ky,kyoto,kz,la,lacaixa,lamborghini,lamer,land,landrover,lanxess,lasalle,lat,latino,latrobe,law,lawyer,lb,lc,lds,lease,leclerc,lefrak,legal,lego,lexus,lgbt,li,lidl,life,lifeinsurance,lifestyle,lighting,like,lilly,limited,limo,lincoln,link,live,living,lk,llc,llp,loan,loans,locker,locus,lol,london,lotte,lotto,love,lpl,lplfinancial,lr,ls,lt,ltd,ltda,lu,lundbeck,luxe,luxury,lv,ly,ma,madrid,maif,maison,makeup,man,management,mango,map,market,marketing,markets,marriott,marshalls,mattel,mba,mc,mckinsey,md,me,med,media,meet,melbourne,meme,memorial,men,menu,merck,merckmsd,mg,mh,miami,microsoft,mil,mini,mint,mit,mitsubishi,mk,ml,mlb,mls,mm,mma,mn,mo,mobi,mobile,moda,moe,moi,mom,monash,money,monster,mormon,mortgage,moscow,moto,motorcycles,mov,movie,mp,mq,mr,ms,msd,mt,mtn,mtr,mu,museum,music,mv,mw,mx,my,mz,na,nab,nagoya,name,navy,nba,nc,ne,nec,net,netbank,netflix,network,neustar,new,news,next,nextdirect,nexus,nf,nfl,ng,ngo,nhk,ni,nico,nike,nikon,ninja,nissan,nissay,nl,no,nokia,norton,now,nowruz,nowtv,np,nr,nra,nrw,ntt,nu,nyc,nz,obi,observer,office,okinawa,olayan,olayangroup,ollo,om,omega,one,ong,onion,onl,online,ooo,open,oracle,orange,org,organic,origins,osaka,otsuka,ott,ovh,pa,page,panasonic,paris,pars,partners,parts,party,pay,pccw,pe,pet,pf,pfizer,pg,ph,pharmacy,phd,philips,phone,photo,photography,photos,physio,pics,pictet,pictures,pid,pin,ping,pink,pioneer,pizza,pk,pl,place,play,playstation,plumbing,plus,pm,pn,pnc,pohl,poker,politie,porn,post,pr,praxi,press,prime,pro,prod,productions,prof,progressive,promo,properties,property,protection,pru,prudential,ps,pt,pub,pw,pwc,py,qa,qpon,quebec,quest,racing,radio,re,read,realestate,realtor,realty,recipes,red,redumbrella,rehab,reise,reisen,reit,reliance,ren,rent,rentals,repair,report,republican,rest,restaurant,review,reviews,rexroth,rich,richardli,ricoh,ril,rio,rip,ro,rocks,rodeo,rogers,room,rs,rsvp,ru,rugby,ruhr,run,rw,rwe,ryukyu,sa,saarland,safe,safety,sakura,sale,salon,samsclub,samsung,sandvik,sandvikcoromant,sanofi,sap,sarl,sas,save,saxo,sb,sbi,sbs,sc,scb,schaeffler,schmidt,scholarships,school,schule,schwarz,science,scot,sd,se,search,seat,secure,security,seek,select,sener,services,seven,sew,sex,sexy,sfr,sg,sh,shangrila,sharp,shell,shia,shiksha,shoes,shop,shopping,shouji,show,si,silk,sina,singles,site,sj,sk,ski,skin,sky,skype,sl,sling,sm,smart,smile,sn,sncf,so,soccer,social,softbank,software,sohu,solar,solutions,song,sony,soy,spa,space,sport,spot,sr,srl,ss,st,stada,staples,star,statebank,statefarm,stc,stcgroup,stockholm,storage,store,stream,studio,study,style,su,sucks,supplies,supply,support,surf,surgery,suzuki,sv,swatch,swiss,sx,sy,sydney,systems,sz,tab,taipei,talk,taobao,target,tatamotors,tatar,tattoo,tax,taxi,tc,tci,td,tdk,team,tech,technology,tel,temasek,tennis,teva,tf,tg,th,thd,theater,theatre,tiaa,tickets,tienda,tips,tires,tirol,tj,tjmaxx,tjx,tk,tkmaxx,tl,tm,tmall,tn,to,today,tokyo,tools,top,toray,toshiba,total,tours,town,toyota,toys,tr,trade,trading,training,travel,travelers,travelersinsurance,trust,trv,tt,tube,tui,tunes,tushu,tv,tvs,tw,tz,ua,ubank,ubs,ug,uk,unicom,university,uno,uol,ups,us,uy,uz,va,vacations,vana,vanguard,vc,ve,vegas,ventures,verisign,versicherung,vet,vg,vi,viajes,video,vig,viking,villas,vin,vip,virgin,visa,vision,viva,vivo,vlaanderen,vn,vodka,volvo,vote,voting,voto,voyage,vu,wales,walmart,walter,wang,wanggou,watch,watches,weather,weatherchannel,web,webcam,weber,website,wed,wedding,weibo,weir,wf,whoswho,wien,wiki,williamhill,win,windows,wine,winners,wme,woodside,work,works,world,wow,ws,wtc,wtf,xbox,xerox,xin,xn--11b4c3d,xn--1ck2e1b,xn--1qqw23a,xn--2scrj9c,xn--30rr7y,xn--3bst00m,xn--3ds443g,xn--3e0b707e,xn--3hcrj9c,xn--3pxu8k,xn--42c2d9a,xn--45br5cyl,xn--45brj9c,xn--45q11c,xn--4dbrk0ce,xn--4gbrim,xn--54b7fta0cc,xn--55qw42g,xn--55qx5d,xn--5su34j936bgsg,xn--5tzm5g,xn--6frz82g,xn--6qq986b3xl,xn--80adxhks,xn--80ao21a,xn--80aqecdr1a,xn--80asehdb,xn--80aswg,xn--8y0a063a,xn--90a3ac,xn--90ae,xn--90ais,xn--9dbq2a,xn--9et52u,xn--9krt00a,xn--b4w605ferd,xn--bck1b9a5dre4c,xn--c1avg,xn--c2br7g,xn--cck2b3b,xn--cckwcxetd,xn--cg4bki,xn--clchc0ea0b2g2a9gcd,xn--czr694b,xn--czrs0t,xn--czru2d,xn--d1acj3b,xn--d1alf,xn--e1a4c,xn--eckvdtc9d,xn--efvy88h,xn--fct429k,xn--fhbei,xn--fiq228c5hs,xn--fiq64b,xn--fiqs8s,xn--fiqz9s,xn--fjq720a,xn--flw351e,xn--fpcrj9c3d,xn--fzc2c9e2c,xn--fzys8d69uvgm,xn--g2xx48c,xn--gckr3f0f,xn--gecrj9c,xn--gk3at1e,xn--h2breg3eve,xn--h2brj9c,xn--h2brj9c8c,xn--hxt814e,xn--i1b6b1a6a2e,xn--imr513n,xn--io0a7i,xn--j1aef,xn--j1amh,xn--j6w193g,xn--jlq480n2rg,xn--jvr189m,xn--kcrx77d1x4a,xn--kprw13d,xn--kpry57d,xn--kput3i,xn--l1acc,xn--lgbbat1ad8j,xn--mgb9awbf,xn--mgba3a3ejt,xn--mgba3a4f16a,xn--mgba7c0bbn0a,xn--mgbaam7a8h,xn--mgbab2bd,xn--mgbah1a3hjkrd,xn--mgbai9azgqp6j,xn--mgbayh7gpa,xn--mgbbh1a,xn--mgbbh1a71e,xn--mgbc0a9azcg,xn--mgbca7dzdo,xn--mgbcpq6gpa1a,xn--mgberp4a5d4ar,xn--mgbgu82a,xn--mgbi4ecexp,xn--mgbpl2fh,xn--mgbt3dhd,xn--mgbtx2b,xn--mgbx4cd0ab,xn--mix891f,xn--mk1bu44c,xn--mxtq1m,xn--ngbc5azd,xn--ngbe9e0a,xn--ngbrx,xn--node,xn--nqv7f,xn--nqv7fs00ema,xn--nyqy26a,xn--o3cw4h,xn--ogbpf8fl,xn--otu796d,xn--p1acf,xn--p1ai,xn--pgbs0dh,xn--pssy2u,xn--q7ce6a,xn--q9jyb4c,xn--qcka1pmc,xn--qxa6a,xn--qxam,xn--rhqv96g,xn--rovu88b,xn--rvc1e0am3e,xn--s9brj9c,xn--ses554g,xn--t60b56a,xn--tckwe,xn--tiq49xqyj,xn--unup4y,xn--vermgensberater-ctb,xn--vermgensberatung-pwb,xn--vhquv,xn--vuq861b,xn--w4r85el8fhu5dnra,xn--w4rs40l,xn--wgbh1c,xn--wgbl6a,xn--xhq521b,xn--xkc2al3hye2a,xn--xkc2dl3a5ee0h,xn--y9a3aq,xn--yfro4i67o,xn--ygbi2ammx,xn--zfr164b,xxx,xyz,yachts,yahoo,yamaxun,yandex,ye,yodobashi,yoga,yokohama,you,youtube,yt,yun,za,zappos,zara,zero,zip,zm,zone,zuerich,zw".split(","));
 
 const PLATFORM_VENDOR_MAP = {
   "apple.com": ["apple"],
-  "google.com": ["google"],
+  "google.com": ["google", "firebase", "google chrome", "google prp"],
+  "googleapis.com": ["google", "firebase"],
+  "youtube.com": ["youtube", "google", "firebase"],
   "microsoft.com": ["microsoft", "bing", "azure"],
+  "azure.com": ["microsoft", "azure"],
+  "office.com": ["microsoft"],
+  "office365.com": ["microsoft"],
+  "sharepoint.com": ["microsoft", "sharepoint"],
+  "sharepoint.us": ["microsoft", "sharepoint"],
   "mozilla.org": ["mozilla", "firefox"],
   "github.com": ["github"],
+  "github.net": ["github"],
+  "githubapp.com": ["github"],
   "gitlab.com": ["gitlab"],
+  "gitlab.net": ["gitlab"],
+  "gitlab.org": ["gitlab"],
   "atlassian.com": ["atlassian", "jira", "trello", "confluence"],
+  "bitbucket.org": ["atlassian", "bitbucket"],
   "npmjs.com": ["npm", "github"],
   "facebook.com": ["facebook", "meta"],
   "instagram.com": ["instagram", "meta"],
   "twitter.com": ["twitter", "x.com"],
   "x.com": ["twitter", "x.com"],
   "linkedin.com": ["linkedin"],
+  "discord.com": ["discord"],
+  "slack.com": ["slack"],
+  "okta.com": ["okta"],
+  "oktapreview.com": ["okta"],
+  "auth0.com": ["auth0", "okta"],
+  "service-now.com": ["servicenow", "service-now"],
+  "servicenow.com": ["servicenow", "service-now"],
+  "zendesk.com": ["zendesk"],
+  "zendesk.de": ["zendesk"],
+  "freshworks.com": ["freshworks"],
+  "myfreshworks.com": ["freshworks"],
+  "freshdesk.com": ["freshworks", "freshdesk"],
+  "hubspot.com": ["hubspot"],
+  "salesforce.com": ["salesforce"],
+  "coda.io": ["coda"],
+  "workfront.com": ["adobe", "workfront"],
+  "workfrontfusion.com": ["adobe", "workfront"],
+  "intercom.io": ["intercom"],
+  "intercom.com": ["intercom"],
+  "intercom.help": ["intercom"],
+  "wordpress.org": ["wordpress", "automattic"],
+  "wordpress.net": ["wordpress", "automattic"],
+  "medium.com": ["medium"],
+  "notion.so": ["notion"],
+  "shopify.com": ["shopify"],
+  "cloudflare.com": ["cloudflare"],
+  "fastly.com": ["fastly"],
+  "wpengine.io": ["wp engine", "wpengine"],
+  "123contactform.com": ["123 contact", "123contact"],
+  "tfaforms.net": ["formassembly"],
+  "etherscan.io": ["etherscan"],
+  "solscan.io": ["solscan"],
+  "oklink.com": ["oklink", "okg", "okx"],
+  "b-cdn.net": ["bunny", "bunnycdn", "bunny.net"],
+  "amazonaws.com": ["amazon", "aws"],
   "hackerone.com": ["hackerone"],
   "bugcrowd.com": ["bugcrowd"],
   "intigriti.com": ["intigriti"],
@@ -454,10 +564,31 @@ function isAllowedVendorDomain(rootDomain, progName) {
   if (!allowedVendors) return true;
   if (!progName) return false;
   const lowerProg = String(progName).toLowerCase().trim();
-  if (lowerProg.includes(" for ") || lowerProg.includes(" plugin") || lowerProg.includes(" extension") || lowerProg.endsWith(".net") || lowerProg.endsWith(".io")) {
+  if (
+    lowerProg.includes(" for ") ||
+    lowerProg.includes(" plugin") ||
+    lowerProg.includes(" extension") ||
+    /\.(net|io|com|org|app|dev|xyz)$/i.test(lowerProg)
+  ) {
     return false;
   }
   return allowedVendors.some(v => lowerProg.includes(v));
+}
+
+const GENERIC_TENANT_SUBDOMAINS = new Set([
+  "www", "api", "app", "auth", "login", "sso", "docs", "help", "support", "status",
+  "blog", "cdn", "static", "assets", "media", "storage", "files", "mail", "portal",
+  "admin", "console", "dashboard"
+]);
+
+function findMatchingSuffix(host, suffixSet) {
+  if (!host) return null;
+  const parts = host.split(".");
+  for (let i = 0; i < parts.length - 1; i++) {
+    const candidate = parts.slice(i).join(".");
+    if (suffixSet.has(candidate)) return candidate;
+  }
+  return null;
 }
 
 function getRootDomainAndOrg(hostOrWildcard) {
@@ -534,7 +665,7 @@ function cleanDomain(raw, progName = "", opts = {}) {
 
   const tld = parts[parts.length - 1];
   if (tld === "android" || tld === "ios" || tld === "ipa") return null;
-  if (parts.length >= 3 && (parts[0] === "com" || parts[0] === "org") && /^(?:app|music|mobile|game|games|sdk|client|android|ios)$/.test(tld)) {
+  if (parts.length >= 3 && (parts[0] === "com" || parts[0] === "org")) {
     return null;
   }
   if (!VALID_TLDS.has(tld) && !tld.startsWith("xn--")) return null;
@@ -543,12 +674,27 @@ function cleanDomain(raw, progName = "", opts = {}) {
   const parsed = getRootDomainAndOrg(s);
   if (!parsed || !parsed.root) return null;
   const root = parsed.root.toLowerCase().trim();
+  if (PLACEHOLDER_SUBDOMAIN_LABELS.has(parts[0])) return null;
 
-  if (SHARED_INFRASTRUCTURE_ROOTS.has(root)) {
-    if (allowTenantSaas && TENANT_SAAS_ROOTS.has(root) && !isWildcard && s !== root) {
-      const rootDepth = root.split(".").length;
-      if (parts.length > rootDepth && isAllowedVendorDomain(root, progName)) {
-        return preserveSubdomain ? s : parts.slice(-(rootDepth + 1)).join(".");
+  const matchedShared = findMatchingSuffix(s, SHARED_INFRASTRUCTURE_ROOTS);
+  if (matchedShared) {
+    // Allow single-vendor ownership (e.g. Okta owning okta.com, GitHub owning github.com)
+    if (PLATFORM_VENDOR_MAP[matchedShared] && isAllowedVendorDomain(matchedShared, progName)) {
+      const outVendor = preserveSubdomain ? s : matchedShared;
+      return isWildcard ? `*.${outVendor}` : outVendor;
+    }
+    // For multi-tenant SaaS roots, keep ONLY the concrete tenant host (never the bare/wildcard root)
+    const matchedTenant = findMatchingSuffix(s, TENANT_SAAS_ROOTS);
+    if (allowTenantSaas && matchedTenant && !isWildcard && s !== matchedTenant) {
+      const rootDepth = matchedTenant.split(".").length;
+      if (parts.length > rootDepth) {
+        const tenantLabel = parts[parts.length - rootDepth - 1];
+        if (
+          !PLACEHOLDER_SUBDOMAIN_LABELS.has(tenantLabel) &&
+          !(PLATFORM_VENDOR_MAP[matchedTenant] && GENERIC_TENANT_SUBDOMAINS.has(tenantLabel))
+        ) {
+          return preserveSubdomain ? s : parts.slice(-(rootDepth + 1)).join(".");
+        }
       }
     }
     return null;
@@ -557,6 +703,82 @@ function cleanDomain(raw, progName = "", opts = {}) {
 
   const out = preserveSubdomain ? s : root;
   return isWildcard ? `*.${out}` : out;
+}
+
+function isHostBlockedForProgram(candidateHost, progName) {
+  if (!candidateHost) return true;
+  const cleanHost = String(candidateHost).toLowerCase().trim();
+  if (!cleanHost || !cleanHost.includes(".")) return true;
+  if (findMatchingSuffix(cleanHost, PLATFORM_HOSTS)) return true;
+
+  const matchedShared = findMatchingSuffix(cleanHost, SHARED_INFRASTRUCTURE_ROOTS);
+  if (!matchedShared) return false;
+
+  if (PLATFORM_VENDOR_MAP[matchedShared] && isAllowedVendorDomain(matchedShared, progName)) {
+    return false;
+  }
+
+  const matchedTenant = findMatchingSuffix(cleanHost, TENANT_SAAS_ROOTS);
+  if (matchedTenant && cleanHost !== matchedTenant) {
+    const parts = cleanHost.split(".");
+    const rootDepth = matchedTenant.split(".").length;
+    if (parts.length > rootDepth) {
+      const tenantLabel = parts[parts.length - rootDepth - 1];
+      if (
+        !PLACEHOLDER_SUBDOMAIN_LABELS.has(tenantLabel) &&
+        !(PLATFORM_VENDOR_MAP[matchedTenant] && GENERIC_TENANT_SUBDOMAINS.has(tenantLabel))
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function matchDomainAgainstPrograms(host, programs) {
+  if (!host || !programs || programs.length === 0) return null;
+  const cleanHost = String(host).toLowerCase().trim();
+  if (!cleanHost || !cleanHost.includes(".")) return null;
+
+  // Pass 1: Explicit program scope domains across all programs
+  for (const prog of programs) {
+    if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
+    if (!Array.isArray(prog.domains)) continue;
+
+    for (const d of prog.domains) {
+      const cleanD = String(d || "").toLowerCase().trim();
+      if (!cleanD) continue;
+      if (cleanD.startsWith("*.")) {
+        const root = cleanD.slice(2);
+        if (!root || isHostBlockedForProgram(root, prog.name)) continue;
+        if (TENANT_SAAS_ROOTS.has(root) && !isAllowedVendorDomain(root, prog.name)) continue;
+        if (cleanHost === root || cleanHost.endsWith("." + root)) {
+          return prog;
+        }
+      } else {
+        if (isHostBlockedForProgram(cleanD, prog.name)) continue;
+        if (cleanHost === cleanD || cleanHost.endsWith("." + cleanD)) {
+          return prog;
+        }
+      }
+    }
+  }
+
+  // Pass 2: Self-hosted program policy URL fallback (never for shared hosting / third-party portals)
+  for (const prog of programs) {
+    if (!prog || prog.platform === "Target Asset" || prog.isTargetAsset) continue;
+    if (prog.isSelfHosted || prog.platform === "Self-Hosted") {
+      try {
+        const uHost = new URL(prog.url).hostname.replace(/^www\./, "").toLowerCase();
+        if (uHost && !isHostBlockedForProgram(uHost, prog.name)) {
+          if (cleanHost === uHost || cleanHost.endsWith("." + uHost)) {
+            return prog;
+          }
+        }
+      } catch (_) {}
+    }
+  }
+  return null;
 }
 
 function detectCountry(url, domains = [], hintCode = "") {
@@ -853,8 +1075,13 @@ async function fetchDiscloseIO() {
       const rawUrl = p.policy_url || p.securitytxt_url || p.contact_url || "";
       const normUrl = normalizeUrl(rawUrl);
       if (!normUrl) return null;
+      const progName = p.program_name || "";
+      if (isInheritedSaasPolicy(normUrl, progName)) return null;
       const plat = detectPlatform(normUrl);
+      const rawOffer = String(p.offers_bounty || "").trim().toLowerCase();
       const offersBounty = isTruthyFlag(p.offers_bounty);
+      const bountyExplicitlyNo = rawOffer === "no";
+      const bountyAuthoritative = rawOffer === "yes" || rawOffer === "no" || rawOffer === "partial";
       const hasSwag = isTruthyFlag(p.offers_swag);
       const pd = String(p.public_disclosure || "").toLowerCase();
       const isPrivate = pd === "nda" || pd === "no" || pd === "discretionary" ||
@@ -865,14 +1092,13 @@ async function fetchDiscloseIO() {
       const hasHallOfFame = Boolean(hallOfFameUrl || p.hall_of_fame === true);
       const hasSecurityTxt = Boolean(p.securitytxt_url);
       const domains = [];
-      const progName = p.program_name || "";
 
       for (const candidateUrl of [normUrl, p.securitytxt_url]) {
         if (!candidateUrl || String(candidateUrl).startsWith("mailto:")) continue;
         try {
           const host = new URL(candidateUrl).hostname;
           if (!PLATFORM_HOSTS.has(host.replace(/^www\./, "").toLowerCase())) {
-            const c = cleanDomain(host, progName);
+            const c = cleanDomain(host, progName, { allowTenantSaas: false });
             if (c && !domains.includes(c)) domains.push(c);
           }
         } catch (_) {}
@@ -899,6 +1125,8 @@ async function fetchDiscloseIO() {
         platform: plat,
         isSelfHosted: plat === "Self-Hosted",
         hasBounty: offersBounty,
+        bountyAuthoritative,
+        bountyExplicitlyNo,
         hasSwag,
         isPrivate,
         hasSafeHarbor,
@@ -966,6 +1194,8 @@ async function fetchHackerOne() {
         platform: "HackerOne",
         isSelfHosted: false,
         hasBounty,
+        bountyAuthoritative: true,
+        bountyExplicitlyNo: !hasBounty,
         hasSwag,
         isPrivate,
         hasHallOfFame,
@@ -1020,6 +1250,7 @@ async function fetchProjectDiscovery() {
         platform: plat,
         isSelfHosted: plat === "Self-Hosted",
         hasBounty,
+        bountyExplicitlyNo: p.bounty === false,
         hasSwag,
         isPrivate,
         isGov,
@@ -1076,6 +1307,8 @@ async function fetchIntigriti() {
           platform: "Intigriti",
           isSelfHosted: false,
           hasBounty,
+          bountyAuthoritative: true,
+          bountyExplicitlyNo: !hasBounty,
           hasSwag: false,
           isPrivate,
           isGov,
@@ -1109,6 +1342,8 @@ async function fetchIntigriti() {
           platform: "Intigriti",
           isSelfHosted: false,
           hasBounty,
+          bountyAuthoritative: true,
+          bountyExplicitlyNo: !hasBounty,
           hasSwag,
           hasHallOfFame,
           isPrivate: p.confidentialityLevel !== 2,
@@ -1164,6 +1399,8 @@ async function fetchBugcrowd() {
         platform: "Bugcrowd",
         isSelfHosted: false,
         hasBounty,
+        bountyAuthoritative: true,
+        bountyExplicitlyNo: !hasBounty,
         hasSwag: false,
         isPrivate,
         isGov,
@@ -1220,6 +1457,8 @@ async function fetchYesWeHack() {
           platform: "YesWeHack",
           isSelfHosted: false,
           hasBounty,
+          bountyAuthoritative: true,
+          bountyExplicitlyNo: !hasBounty,
           hasSwag,
           hasHallOfFame,
           isPrivate,
@@ -1258,6 +1497,8 @@ async function fetchYesWeHack() {
           platform: "YesWeHack",
           isSelfHosted: false,
           hasBounty,
+          bountyAuthoritative: true,
+          bountyExplicitlyNo: !hasBounty,
           hasSwag,
           hasHallOfFame,
           isPrivate: !raw.public,
@@ -1291,7 +1532,13 @@ async function fetchImmunefiLive() {
         }
         if (Array.isArray(p.assets)) {
           for (const a of p.assets) {
-            if (a && a.url && !a.url.includes("etherscan.io") && !a.url.includes("github.com")) {
+            if (!a || !a.url) continue;
+            let assetHost = "";
+            try { assetHost = new URL(a.url).hostname.replace(/^www\./, "").toLowerCase(); } catch (_) {}
+            if (assetHost && (BLOCK_EXPLORER_HOSTS.has(assetHost) || findMatchingSuffix(assetHost, BLOCK_EXPLORER_HOSTS) || findMatchingSuffix(assetHost, SHARED_INFRASTRUCTURE_ROOTS))) {
+              continue;
+            }
+            if (!a.url.includes("etherscan.io") && !a.url.includes("github.com")) {
               const c = cleanDomain(a.url, name);
               if (c && !domains.includes(c)) domains.push(c);
             }
@@ -1307,6 +1554,8 @@ async function fetchImmunefiLive() {
           platform: "Immunefi",
           isSelfHosted: false,
           hasBounty,
+          bountyAuthoritative: true,
+          bountyExplicitlyNo: !hasBounty,
           hasSwag: false,
           hasSafeHarbor: Boolean(p.immunefiStandard),
           isPrivate: Boolean(p.inviteOnly),
@@ -1337,6 +1586,7 @@ async function fetchCantinaLive() {
           if (cd) domains.push(cd);
         }
         const pot = typeof c.totalRewardPot === "number" ? c.totalRewardPot : 0;
+        const hasBounty = pot > 0 || String(c.kind || "").toLowerCase().includes("bounty");
         const cur = c.currencyCode || "USDC";
         const country = detectCountry(url, domains);
         return {
@@ -1345,12 +1595,13 @@ async function fetchCantinaLive() {
           url,
           platform: "Cantina",
           isSelfHosted: false,
-          hasBounty: true,
+          hasBounty,
+          bountyAuthoritative: true,
           hasSwag: false,
           hasSafeHarbor: true,
           isPrivate: c.kind === "private_bounty",
           country,
-          tags: extractProgramTags(name, url, "Cantina", domains, { hasBounty: true, hasSafeHarbor: true, country }).concat(["crypto"]),
+          tags: extractProgramTags(name, url, "Cantina", domains, { hasBounty, hasSafeHarbor: true, country }).concat(["crypto"]),
           maxReward: pot > 0 ? `${pot} ${cur}` : null,
           domains,
           favicon: getFavicon(url)
@@ -1394,6 +1645,8 @@ async function fetchStandoff365Live() {
           platform: "Standoff365",
           isSelfHosted: false,
           hasBounty,
+          bountyAuthoritative: true,
+          bountyExplicitlyNo: !hasBounty,
           hasSwag,
           hasHallOfFame,
           hasSafeHarbor: true,
@@ -1419,18 +1672,19 @@ async function fetchHackenProofLive() {
       const slug = u.split("/programs/")[1] || "";
       const name = slug.split("-").filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
       if (!name || name.length < 2) return null;
+      const hasBounty = !/\bvdp\b|disclosure/i.test(slug);
       return {
         id: u,
         name,
         url: u,
         platform: "HackenProof",
         isSelfHosted: false,
-        hasBounty: true,
+        hasBounty,
         hasSwag: false,
         hasSafeHarbor: true,
         isPrivate: false,
         country: { code: "GL", flag: "🌐", name: "Global / US" },
-        tags: ["bounty", "crypto", "safe-harbor"],
+        tags: hasBounty ? ["bounty", "crypto", "safe-harbor"] : ["crypto", "safe-harbor"],
         maxReward: null,
         domains: [],
         favicon: getFavicon(u)
@@ -1509,10 +1763,22 @@ async function fetchLissy93() {
       if (st === "inactive" || st === "closed" || st === "dead") continue;
       const url = normalizeUrl(raw.url);
       if (!url || url.startsWith("mailto:")) continue;
+      if (isInheritedSaasPolicy(url, raw.company)) continue;
 
       const plat = detectPlatform(url);
       const rewardsArr = Array.isArray(raw.rewards) ? raw.rewards.map(r => String(r).toLowerCase()) : [];
-      const hasBounty = rewardsArr.some(r => r.includes("bounty")) || String(raw.program_type || "").toLowerCase() === "bounty" || parseFloat(raw.max_payout) > 0;
+      const pType = String(raw.program_type || "").toLowerCase();
+      const maxNum = parseFloat(raw.max_payout);
+      const hasExplicitMax = !isNaN(maxNum) && maxNum > 0;
+      const vdpLikeText = /\b(?:vdp|vulnerability[-_\s]?disclosure|responsible[-_\s]?disclosure|coordinated[-_\s]?vulnerability)\b/i.test(`${raw.company} ${url}`);
+      let hasBounty = false;
+      if (pType === "vdp") {
+        hasBounty = false;
+      } else if (hasExplicitMax || pType === "bounty") {
+        hasBounty = true;
+      } else if (rewardsArr.some(r => r.includes("bounty"))) {
+        hasBounty = plat === "Self-Hosted" && !vdpLikeText;
+      }
       const hasSwag = rewardsArr.some(r => r.includes("swag")) || Boolean(raw.swag_details);
       const hallOfFameUrl = (raw.hall_of_fame_url && String(raw.hall_of_fame_url).startsWith("http")) ? String(raw.hall_of_fame_url).trim() : "";
       const hasHallOfFame = rewardsArr.some(r => r.includes("recognition") || r.includes("hall")) || Boolean(hallOfFameUrl);
@@ -1522,14 +1788,14 @@ async function fetchLissy93() {
       if (plat === "Self-Hosted") {
         try {
           const h = new URL(url).hostname;
-          if (!PLATFORM_HOSTS.has(h.replace(/^www\./, "").toLowerCase())) domRaw.push(h);
+          const cleanH = h.replace(/^www\./, "").toLowerCase();
+          if (!PLATFORM_HOSTS.has(cleanH) && !findMatchingSuffix(cleanH, SHARED_INFRASTRUCTURE_ROOTS)) domRaw.push(h);
         } catch (_) {}
       }
       const domains = Array.from(new Set(domRaw.map(d => cleanDomain(d, raw.company)).filter(Boolean)));
       const isGov = isGovernmentDomain(url, domains);
       const country = detectCountry(url, domains);
-      const maxNum = parseFloat(raw.max_payout);
-      const maxReward = !isNaN(maxNum) && maxNum > 0 ? `${maxNum} ${(raw.currency || "USD").toUpperCase()}` : null;
+      const maxReward = hasExplicitMax ? `${maxNum} ${(raw.currency || "USD").toUpperCase()}` : null;
       const hasSafeHarbor = ["full", "partial", "yes", "true"].includes(String(raw.safe_harbor || "").toLowerCase());
       const swagDetails = raw.swag_details ? String(raw.swag_details).trim() : undefined;
 
@@ -1540,6 +1806,7 @@ async function fetchLissy93() {
         platform: plat,
         isSelfHosted: plat === "Self-Hosted",
         hasBounty,
+        bountyExplicitlyNo: pType === "vdp",
         hasSwag,
         swagDetails,
         hasHallOfFame,
@@ -1612,6 +1879,7 @@ async function fetchSafeHarbourWorld() {
       const policyUrl = firstUrl(r[6]) || firstUrl(r[1]);
       const secUrl = firstUrl(r[3]) || `https://${apex}/.well-known/security.txt`;
       const programUrl = policyUrl || secUrl;
+      if (isInheritedSaasPolicy(programUrl, apex)) continue;
       const hofUrl = firstUrl(r[4]);
       const hasHallOfFame = Boolean(hofUrl);
       const email = (r[2] || "").trim();
@@ -1624,7 +1892,7 @@ async function fetchSafeHarbourWorld() {
       const name = rawComp.length >= 2 ? `${rawComp.charAt(0).toUpperCase() + rawComp.slice(1)} (${apex})` : apex;
 
       out.push({
-        id: programUrl,
+        id: `sectxt:${apex}`,
         name,
         url: programUrl,
         platform: plat,
@@ -1753,7 +2021,12 @@ async function fetchAllFeeds() {
     if (res.status === "fulfilled" && Array.isArray(res.value)) {
       for (const item of res.value) {
         if (!item.url && !item.name) continue;
-        const key = (item.url || item.name).toLowerCase();
+        // Key SafeHarbour security.txt records by their own apex domain unless they don't carry an id,
+        // preventing third-party sites that share a generic Policy URL from colliding onto one company.
+        const key = (item.isSecurityTxt && item.id && String(item.id).startsWith("sectxt:")
+          ? item.id
+          : (item.url || item.name)
+        ).toLowerCase();
         if (!map.has(key)) {
           map.set(key, item);
         } else {
@@ -1763,7 +2036,21 @@ async function fetchAllFeeds() {
             existing.name = item.name;
           }
           if (!existing.maxReward && item.maxReward) existing.maxReward = item.maxReward;
-          if (!existing.hasBounty && item.hasBounty) existing.hasBounty = true;
+          if (item.bountyAuthoritative) {
+            existing.hasBounty = Boolean(item.hasBounty);
+            existing.bountyAuthoritative = true;
+            existing.bountyExplicitlyNo = !item.hasBounty;
+            if (Array.isArray(existing.tags)) {
+              if (existing.hasBounty && !existing.tags.includes("bounty")) existing.tags.push("bounty");
+              if (!existing.hasBounty) existing.tags = existing.tags.filter(t => t !== "bounty");
+            }
+          } else if (!existing.hasBounty && item.hasBounty && !existing.bountyAuthoritative && !existing.bountyExplicitlyNo) {
+            existing.hasBounty = true;
+            if (Array.isArray(existing.tags) && !existing.tags.includes("bounty")) existing.tags.push("bounty");
+          }
+          if (item.bountyExplicitlyNo && !existing.bountyAuthoritative && !existing.hasBounty) {
+            existing.bountyExplicitlyNo = true;
+          }
           if (item.hasSwag) existing.hasSwag = true;
           if (item.swagDetails && !existing.swagDetails) existing.swagDetails = item.swagDetails;
           if (item.isPrivate) existing.isPrivate = true;
@@ -1779,7 +2066,7 @@ async function fetchAllFeeds() {
           if (Array.isArray(item.tags) && Array.isArray(existing.tags)) {
             existing.tags = Array.from(new Set([...existing.tags, ...item.tags]));
           }
-          if (item.domains && item.domains.length > 0) {
+          if (item.domains && item.domains.length > 0 && !item.isSecurityTxt) {
             existing.domains = Array.from(new Set([...(existing.domains || []), ...item.domains]));
           }
         }
@@ -1787,16 +2074,16 @@ async function fetchAllFeeds() {
     }
   }
 
-  for (const p of map.values()) {
+  const indexProgram = (p) => {
     if (Array.isArray(p.domains)) {
       for (const d of p.domains) {
         const clean = cleanDomain(d, p.name);
         if (clean) {
           const unstarred = clean.replace(/^\*\.?/, "");
-          domainIndex.set(clean, p);
-          domainIndex.set(unstarred, p);
+          if (!domainIndex.has(clean)) domainIndex.set(clean, p);
+          if (!domainIndex.has(unstarred)) domainIndex.set(unstarred, p);
           const rootObj = getRootDomainAndOrg(unstarred);
-          if (rootObj && rootObj.root && !SHARED_INFRASTRUCTURE_ROOTS.has(rootObj.root) && !domainIndex.has(rootObj.root)) {
+          if (rootObj && rootObj.root && !findMatchingSuffix(rootObj.root, SHARED_INFRASTRUCTURE_ROOTS) && !domainIndex.has(rootObj.root)) {
             domainIndex.set(rootObj.root, p);
           }
         }
@@ -1805,15 +2092,23 @@ async function fetchAllFeeds() {
     if (p.url && (p.isSelfHosted || p.platform === "Self-Hosted")) {
       try {
         const host = new URL(p.url).hostname.replace(/^www\./, "").toLowerCase();
-        if (host && !PLATFORM_HOSTS.has(host) && !SHARED_INFRASTRUCTURE_ROOTS.has(host)) {
-          domainIndex.set(host, p);
+        if (host && !PLATFORM_HOSTS.has(host) && !findMatchingSuffix(host, SHARED_INFRASTRUCTURE_ROOTS)) {
+          if (!domainIndex.has(host)) domainIndex.set(host, p);
           const rootObj = getRootDomainAndOrg(host);
-          if (rootObj && rootObj.root && !SHARED_INFRASTRUCTURE_ROOTS.has(rootObj.root) && !domainIndex.has(rootObj.root)) {
+          if (rootObj && rootObj.root && !findMatchingSuffix(rootObj.root, SHARED_INFRASTRUCTURE_ROOTS) && !domainIndex.has(rootObj.root)) {
             domainIndex.set(rootObj.root, p);
           }
         }
       } catch (_) {}
     }
+  };
+
+  // Index recognized platform programs before self-hosted/directory entries so wildcards.txt/domains.txt bind accurately
+  for (const p of map.values()) {
+    if (!p.isSelfHosted && p.platform !== "Self-Hosted" && !p.isSecurityTxt) indexProgram(p);
+  }
+  for (const p of map.values()) {
+    if ((p.isSelfHosted || p.platform === "Self-Hosted") && !p.isSecurityTxt) indexProgram(p);
   }
 
   const wildRes = results[13];
@@ -1822,7 +2117,7 @@ async function fetchAllFeeds() {
     for (const w of wildcards) {
       const parsed = getRootDomainAndOrg(w);
       if (!parsed || !parsed.root) continue;
-      if (SHARED_INFRASTRUCTURE_ROOTS.has(parsed.root)) continue;
+      if (findMatchingSuffix(parsed.root, SHARED_INFRASTRUCTURE_ROOTS)) continue;
 
       const matched = domainIndex.get(parsed.root);
       if (matched && isAllowedVendorDomain(parsed.root, matched.name)) {
@@ -1840,9 +2135,11 @@ async function fetchAllFeeds() {
       const cleanD = cleanDomain(d, "", { allowTenantSaas: true });
       if (!cleanD) continue;
       const apex = cleanD.replace(/^\*\./, "");
+      if (findMatchingSuffix(apex, SHARED_INFRASTRUCTURE_ROOTS) && !findMatchingSuffix(apex, TENANT_SAAS_ROOTS)) continue;
       const parsed = getRootDomainAndOrg(apex);
-      const matched = domainIndex.get(apex) || (parsed && parsed.root && domainIndex.get(parsed.root));
-      if (matched && isAllowedVendorDomain(cleanD, matched.name)) {
+      const matched = domainIndex.get(apex) || (parsed && parsed.root && !findMatchingSuffix(parsed.root, SHARED_INFRASTRUCTURE_ROOTS) && domainIndex.get(parsed.root));
+      const vendorKey = findMatchingSuffix(apex, SHARED_INFRASTRUCTURE_ROOTS) || (parsed && parsed.root) || apex;
+      if (matched && isAllowedVendorDomain(vendorKey, matched.name)) {
         if (!matched.domains.includes(cleanD)) {
           matched.domains.push(cleanD);
         }
@@ -1862,6 +2159,7 @@ async function fetchAllFeeds() {
     const u = (prog.url || "").toLowerCase().trim();
 
     if (invalidNames.has(n) || n.length < 2) continue;
+    if (isInheritedSaasPolicy(prog.url, prog.name)) continue;
     if (u === "https://com" || u === "https://co.uk" || u === "https://com.au" || u === "https://com.br" || u === "https://biz.pl" || u === "https://me.uk" || u.endsWith(".com/.") || u.endsWith(".co/.")) continue;
     if (!u.startsWith("mailto:")) {
       try {
@@ -1869,7 +2167,7 @@ async function fetchAllFeeds() {
         const hParts = parsedUrl.hostname.split(".").filter(Boolean);
         if (hParts.length <= 1) continue;
         if (hParts.length === 2 && (invalidNames.has(hParts[0]) || MULTI_PART_TLDS.has(parsedUrl.hostname))) continue;
-        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname)) continue;
+        if (SHARED_INFRASTRUCTURE_ROOTS.has(parsedUrl.hostname) && parsedUrl.pathname === "/" && (!PLATFORM_VENDOR_MAP[parsedUrl.hostname] || !isAllowedVendorDomain(parsedUrl.hostname, prog.name))) continue;
       } catch (_) {
         continue;
       }
@@ -1909,6 +2207,8 @@ async function fetchAllFeeds() {
       }
     }
 
+    delete prog.bountyAuthoritative;
+    delete prog.bountyExplicitlyNo;
     cleanList.push(prog);
   }
 
@@ -1931,9 +2231,14 @@ if (typeof module !== "undefined" && module.exports) {
     COUNTRY_NAMES,
     SHARED_INFRASTRUCTURE_ROOTS,
     TENANT_SAAS_ROOTS,
+    BLOCK_EXPLORER_HOSTS,
     PLATFORM_HOSTS,
     VALID_TLDS,
     PLATFORM_VENDOR_MAP,
+    findMatchingSuffix,
+    isInheritedSaasPolicy,
+    isHostBlockedForProgram,
+    matchDomainAgainstPrograms,
     fetchLiveFeed,
     getFavicon,
     fetchAllFeeds

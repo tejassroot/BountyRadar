@@ -1,11 +1,12 @@
 {
-  "version": "1.5.2",
-  "name": "BountyRadar v1.5.2",
-  "releaseDate": "2026-12-09",
+  "version": "1.5.3",
+  "name": "BountyRadar v1.5.3",
+  "releaseDate": "2026-12-16",
   "minBrowserVersion": "109.0",
   "downloadUrl": "https://github.com/tejassroot/BountyRadar/releases/latest",
   "zipUrl": "https://raw.githubusercontent.com/tejassroot/BountyRadar/main/dist/bountyradar-latest.zip",
   "changelog": [
+    "False-Positive Hardening & Storage Re-Baseline: Prevented shared SaaS/CDN/cloud apex collapses and reverse-DNS bundle ID matches, blocked block-explorer and third-party Discord/inherited SaaS disclosure URLs from polluting scope, enforced authoritative VDP/bounty flags, hardened RFC 9116 security.txt validation, and added silent 1.5.3 storage reconciliation",
     "All-Domain Crawling & Classification: Complete 2026 IANA Root Zone (1,436 TLDs + .onion), UTF-8 IDN Punycode (xn--*) normalization, tenant SaaS subdomain preservation, plus #domain-type-select & domain:<type> search operators across .gov, .edu, .io/.ai/.dev, .xyz/.bank, ccTLDs, and IDNs",
     "Firefox MV3 Compatibility: Added background.scripts alongside service_worker and resolved cross-script PLATFORM_HOSTS collision so temporary & signed installs work cleanly in Mozilla Firefox and Chromium",
     "Multi-Platform Expansion: Live ingestion across Immunefi, Intigriti, YesWeHack, HackenProof, Cantina, Standoff365, Federacy, OpenBugBounty, BugBounty.ch, and more alongside HackerOne & Bugcrowd",
